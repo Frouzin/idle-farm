@@ -1,7 +1,7 @@
 {
   "name": "idle-farm",
   "productName": "Idle Farm",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "4 contas do PokeIdle numa janela, com modo leve e multi cam da Twitch",
   "main": "main.js",

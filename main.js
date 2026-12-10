@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, powerSaveBlocker, session } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -17,10 +17,43 @@ app.userAgentFallback = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/5
 const JOGO = 'https://pokeidle.io/app';
 const ICONE = path.join(__dirname, 'icon.png');
 const CFG = path.join(app.getPath('userData'), 'config.json');
-const cfg = { canais: [], recarregarMin: 0, leve: false };
+const cfg = { canais: [], recarregarMin: 0, leve: false, zoom: {} };
 try { Object.assign(cfg, JSON.parse(fs.readFileSync(CFG, 'utf8'))); } catch {}
 if (cfg.canal && !cfg.canais.length) cfg.canais = [cfg.canal]; // config da versão com 1 canal só
 for (const velho of ['canal', 'contaTwitch', 'chrome']) delete cfg[velho];
+const salvarCfg = () => fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2));
+
+// ---- zoom por conta: em quadros pequenos as janelas do jogo (Market etc.) não cabem
+const guests = {}; // conta -> webContents do jogo
+function aplicarZoom(n, f) {
+  const wc = guests[n];
+  if (!wc || wc.isDestroyed() || !Number.isFinite(f)) return;
+  f = Math.round(Math.min(1.5, Math.max(0.5, f)) * 10) / 10;
+  wc.setZoomFactor(f);
+  cfg.zoom = { ...cfg.zoom, [n]: f };
+  salvarCfg();
+  win.webContents.send('zoom', { n, f });
+}
+function prepararConta(wc) {
+  const n = [1, 2, 3, 4].find(i => wc.session === session.fromPartition(`persist:conta${i}`));
+  if (!n) return; // lives da Twitch não têm zoom
+  guests[n] = wc;
+  wc.on('dom-ready', () => { wc.setZoomFactor(cfg.zoom[n] ?? 1); wc.executeJavaScript(ATALHOS_ZOOM).catch(() => {}); });
+  wc.on('console-message', (e, ...antigo) => {
+    const p = /^__idlefarm_zoom([+\-0])$/.exec(e.message ?? antigo[1])?.[1];
+    if (p) aplicarZoom(n, p === '0' ? 1 : wc.getZoomFactor() + (p === '+' ? 0.1 : -0.1));
+  });
+}
+// Ctrl +/−/0 e Ctrl+roda dentro do jogo: o teclado de uma conta não passa pelo app, então a página avisa pelo console
+// (pior caso, o site força um zoom na própria conta)
+const ATALHOS_ZOOM = `window.__zoomIdle || (window.__zoomIdle = true,
+  addEventListener('keydown', e => {
+    const p = e.ctrlKey && { '=': '+', '+': '+', '-': '-', '0': '0' }[e.key];
+    if (p) { e.preventDefault(); e.stopImmediatePropagation(); console.debug('__idlefarm_zoom' + p); }
+  }, true),
+  addEventListener('wheel', e => {
+    if (e.ctrlKey && e.deltaY) { e.preventDefault(); console.debug('__idlefarm_zoom' + (e.deltaY < 0 ? '+' : '-')); }
+  }, { capture: true, passive: false }))`;
 
 const ARGS_LOGIN = app.isPackaged ? ['--oculto'] : [app.getAppPath(), '--oculto'];
 let win, tray, saindo = false;
@@ -101,7 +134,7 @@ function criarJanela() {
     delete prefs.preload;
     Object.assign(prefs, { nodeIntegration: false, contextIsolation: true, sandbox: true });
   });
-  win.loadFile('index.html');
+  win.webContents.on('did-attach-webview', (_, wc) => prepararConta(wc));  win.loadFile('index.html');
   win.on('close', e => { if (!saindo) { e.preventDefault(); win.hide(); } });
 }
 
@@ -133,10 +166,11 @@ const limpar = {
 ipcMain.handle('config', () => cfg);
 ipcMain.handle('salvar', (_, novo) => {
   for (const k in limpar) if (k in novo) cfg[k] = limpar[k](novo[k]);
-  fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2));
+  salvarCfg();
   return cfg;
 });
 ipcMain.handle('entrar-google', (_, n) => entrarComGoogle(Number(n)));
+ipcMain.handle('zoom', (_, n, f) => aplicarZoom(Number(n), Number(f)));
 
 app.on('second-instance', () => { win.show(); win.focus(); });
 app.on('before-quit', () => { saindo = true; loginsAbertos.forEach(p => p.kill()); });

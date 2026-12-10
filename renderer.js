@@ -46,6 +46,10 @@ const contas = [1, 2, 3, 4].map(n => {
     <button class="nome" aria-pressed="false" title="Focar / voltar à grade">Conta ${n}</button>
     <span class="estado"></span>
     <button class="google" title="O login acontece no Chrome e a conta volta para cá">Entrar com Google</button>
+    <span class="zoom" role="group" aria-label="Zoom da conta ${n}">
+      <button class="menos" aria-label="Diminuir zoom" title="Diminuir zoom (Ctrl − ou Ctrl + roda do mouse)">−</button>
+      <button class="pct" title="Voltar a 100% (Ctrl 0)">100%</button>
+      <button class="mais" aria-label="Aumentar zoom" title="Aumentar zoom (Ctrl +)">+</button></span>
     <button class="recarregar" aria-label="Recarregar conta ${n}" title="Recarregar">⟳</button></div>
     <div class="aviso"></div>`;
   grid.append(tile);
@@ -65,6 +69,12 @@ const contas = [1, 2, 3, 4].map(n => {
   tile.querySelector('.recarregar').onclick = c.recarregar;
   tile.querySelector('.nome').onclick = () => focar(c);
   tile.querySelector('.google').onclick = () => entrarComGoogle(c);
+  // zoom menor = o jogo enxerga uma tela maior e janelas como o Market cabem no quadro
+  c.zoom = 1;
+  c.mostrarZoom = f => { c.zoom = f; tile.querySelector('.pct').textContent = `${Math.round(f * 100)}%`; };
+  tile.querySelector('.menos').onclick = () => farm.zoom(n, c.zoom - 0.1);
+  tile.querySelector('.mais').onclick = () => farm.zoom(n, c.zoom + 0.1);
+  tile.querySelector('.pct').onclick = () => farm.zoom(n, 1);
   return c;
 });
 
@@ -245,8 +255,10 @@ form.onsubmit = async e => {
   form.closest('details').open = false;
 };
 farm.onStatus(s => { status = s; atualizarResumo(); });
+farm.onZoom(({ n, f }) => contas[n - 1].mostrarZoom(f));
 farm.config().then(c => {
   cfg = c;
+  contas.forEach(c => c.mostrarZoom(cfg.zoom?.[c.n] ?? 1));
   aplicarConfig();
   if (!cfg.canais.length) form.closest('details').open = true;
 });

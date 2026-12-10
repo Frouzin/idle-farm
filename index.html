@@ -40,6 +40,11 @@
   section[data-estado=caiu] .barra i { background: #ef4444; }
   .barra .nome { font-weight: 600; }
   .estado { flex: 1; color: #8b90a0; }
+  .zoom { display: flex; }
+  .zoom button { border-radius: 0; padding-inline: 8px; }
+  .zoom button:first-child { border-radius: 6px 0 0 6px; }
+  .zoom button:last-child { border-radius: 0 6px 6px 0; }
+  .zoom .pct { min-width: 52px; }
   webview { flex: 1; }
   .palco { position: relative; flex: 1; overflow: hidden; }
   .palco webview { position: absolute; top: 0; left: 0; width: calc(100% / var(--s, 1)); height: calc(100% / var(--s, 1)); transform: scale(var(--s, 1)); transform-origin: 0 0; }
