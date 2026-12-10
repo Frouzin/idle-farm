@@ -20,8 +20,6 @@
   summary::-webkit-details-marker { display: none; }
   form { position: absolute; right: 0; top: 34px; z-index: 10; display: grid; gap: 12px; width: 320px; padding: 14px; background: #171a21; border: 1px solid #333846; border-radius: 8px; box-shadow: 0 8px 24px #0008; }
   label { display: grid; gap: 4px; color: #a3a8b8; }
-  fieldset { border: 1px solid #333846; border-radius: 6px; margin: 0; padding: 8px 10px; color: #a3a8b8; }
-  fieldset label { display: inline-flex; gap: 4px; margin-right: 10px; color: #e6e6e6; }
   .dica { margin: -6px 0 0; font-size: 12px; color: #8b90a0; }
   input, select { background: #0f1115; color: inherit; border: 1px solid #333846; border-radius: 6px; padding: 6px; font: inherit; }
   main { position: relative; flex: 1; min-height: 0; }
@@ -43,8 +41,10 @@
   .barra .nome { font-weight: 600; }
   .estado { flex: 1; color: #8b90a0; }
   webview { flex: 1; }
+  .palco { position: relative; flex: 1; overflow: hidden; }
+  .palco webview { position: absolute; top: 0; left: 0; width: calc(100% / var(--s, 1)); height: calc(100% / var(--s, 1)); transform: scale(var(--s, 1)); transform-origin: 0 0; }
   .aviso { display: none; position: absolute; inset: 34px 0 0; align-items: center; justify-content: center; padding: 24px; text-align: center; color: #8b90a0; }
-  section.leve .aviso, section.no-chrome .aviso { display: flex; }
+  section.leve .aviso { display: flex; }
   section.leve webview { visibility: hidden; }
 </style>
 </head>
@@ -64,13 +64,6 @@
           <input name="canais" placeholder="canal1 canal2 ou links" autocomplete="off">
         </label>
         <p class="dica">A Twitch pode contar tempo assistido em só 1 ou 2 lives por vez. O baú é resgatado em todas.</p>
-        <fieldset>
-          <legend>Login com Google: abrir no Chrome</legend>
-          <label><input type="checkbox" name="chrome" value="1"> Conta 1</label>
-          <label><input type="checkbox" name="chrome" value="2"> Conta 2</label>
-          <label><input type="checkbox" name="chrome" value="3"> Conta 3</label>
-          <label><input type="checkbox" name="chrome" value="4"> Conta 4</label>
-        </fieldset>
         <label>Recarregar as contas a cada
           <select name="recarregarMin">
             <option value="0">Desligado</option>

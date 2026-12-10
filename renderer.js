@@ -5,8 +5,8 @@ const grid = $('#grid');
 const gridTw = $('#twitch');
 const resumo = $('#resumo');
 const form = $('#form');
-let cfg = { canais: [], chrome: [], recarregarMin: 0, leve: false };
-let status = { ram: '0', cpu: 0, chrome: {} };
+let cfg = { canais: [], recarregarMin: 0, leve: false };
+let status = { ram: '0', cpu: 0 };
 
 // Roda dentro da página do jogo. No modo leve a conta se comporta como uma aba em segundo plano:
 // document.hidden = true (o próprio jogo economiza), animações a 1 quadro/s e nada é desenhado.
@@ -45,11 +45,13 @@ const contas = [1, 2, 3, 4].map(n => {
   tile.innerHTML = `<div class="barra"><i></i>
     <button class="nome" aria-pressed="false" title="Focar / voltar à grade">Conta ${n}</button>
     <span class="estado"></span>
+    <button class="google" title="O login acontece no Chrome e a conta volta para cá">Entrar com Google</button>
     <button class="recarregar" aria-label="Recarregar conta ${n}" title="Recarregar">⟳</button></div>
     <div class="aviso"></div>`;
   grid.append(tile);
   const c = { n, tile, wv: null, pronta: false };
   c.marcar = (estado, texto) => {
+    if (tile.dataset.estado !== estado) c.desde = Date.now();
     tile.dataset.estado = estado;
     tile.querySelector('.estado').textContent = texto;
     atualizarResumo();
@@ -62,26 +64,29 @@ const contas = [1, 2, 3, 4].map(n => {
   };
   tile.querySelector('.recarregar').onclick = c.recarregar;
   tile.querySelector('.nome').onclick = () => focar(c);
+  tile.querySelector('.google').onclick = () => entrarComGoogle(c);
   return c;
 });
 
+// O Google bloqueia login dentro do app: o login acontece no Chrome e só a sessão do jogo vem para cá
+async function entrarComGoogle(c) {
+  const botao = c.tile.querySelector('.google');
+  if (!c.pronta) return c.marcar(c.tile.dataset.estado, 'espere a conta carregar e tente de novo');
+  botao.disabled = true;
+  c.marcar('login', 'faça o login com Google na janela do Chrome…');
+  const r = await farm.entrarGoogle(c.n);
+  botao.disabled = false;
+  if (r.erro) return c.marcar('caiu', r.erro);
+  // pares [chave, valor] lidos do localStorage do pokeidle.io no Chrome; JSON vira literal JS seguro
+  await c.wv.executeJavaScript(`${JSON.stringify(r.pares)}.forEach(([k, v]) => v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v))`);
+  c.recarregar();
+}
+
 function montarConta(c) {
-  const noChrome = cfg.chrome.includes(c.n);
-  c.tile.classList.toggle('no-chrome', noChrome);
-  c.tile.querySelector('.recarregar').hidden = noChrome;
-  if (noChrome) {
-    if (c.wv) { c.wv.remove(); c.wv = null; c.pronta = false; }
-    const rodando = status.chrome[c.n];
-    c.tile.querySelector('.aviso').textContent = cfg.navegador
-      ? `Esta conta roda numa janela própria do ${cfg.navegador}, onde o login com Google funciona. Se você fechar a janela, ela reabre sozinha.`
-      : 'Chrome/Edge não encontrado: instale o Chrome para usar o login com Google.';
-    c.marcar(rodando ? 'ok' : 'carregando', rodando ? `rodando no ${cfg.navegador}` : 'abrindo…');
-    return;
-  }
   if (c.wv) return;
   const wv = c.wv = document.createElement('webview');
   wv.setAttribute('partition', `persist:conta${c.n}`); // sessão isolada: cada conta com seu login
-  wv.setAttribute('allowpopups', '');                  // login com Discord abre popup
+  wv.setAttribute('allowpopups', ''); // login com Discord abre popup
   wv.setAttribute('src', JOGO);
   let tentando = false;
   const caiu = () => {
@@ -114,9 +119,11 @@ function focar(c) {
   contas.forEach(aplicarLeve);
 }
 
-// recarga agendada: pula a conta em foco (você pode estar mexendo nela)
+// conta presa carregando (página travou sem dar erro) é recarregada;
+// recarga agendada pula a conta em foco (você pode estar mexendo nela)
 let ultimaRecarga = Date.now();
 setInterval(() => {
+  contas.filter(c => c.tile.dataset.estado === 'carregando' && Date.now() - c.desde > 120000).forEach(c => c.recarregar());
   if (!cfg.recarregarMin || Date.now() - ultimaRecarga < cfg.recarregarMin * 60000) return;
   ultimaRecarga = Date.now();
   contas.filter(c => !c.tile.classList.contains('foco')).forEach(c => c.recarregar());
@@ -138,16 +145,22 @@ const QUALIDADE_160 = `(() => {
 const hoje = () => new Date().toDateString();
 const lives = new Map(); // canal -> { tile, wv, pronta, baus, dia }
 
-// a Twitch esconde o chat (e o baú) em janelas estreitas: diminui o zoom para a página achar que tem 1280px
-const ajustarZoom = l => { if (l.pronta) l.wv.setZoomFactor(Math.max(0.25, Math.min(1, l.wv.clientWidth / 1280)) || 1); };
-new ResizeObserver(() => lives.forEach(ajustarZoom)).observe(gridTw);
+// a Twitch esconde o chat (e o baú) em telas estreitas: a live é desenhada com 1280px e reduzida por CSS
+// (o zoom do Chromium era desfeito quando a Twitch navegava por dentro)
+const escala = new ResizeObserver(itens => itens.forEach(({ target }) =>
+  target.style.setProperty('--s', Math.min(1, target.clientWidth / 1280) || 1)));
 
 async function qualidadeLeve(l) {
   if (cfg.leve && l.pronta && await l.wv.executeJavaScript(QUALIDADE_160).catch(() => false)) l.wv.reload();
 }
 
 function montarTwitch() {
-  for (const [canal, l] of lives) if (!cfg.canais.includes(canal)) { l.tile.remove(); lives.delete(canal); }
+  for (const [canal, l] of lives) {
+    if (cfg.canais.includes(canal)) continue;
+    escala.unobserve(l.tile.querySelector('.palco'));
+    l.tile.remove();
+    lives.delete(canal);
+  }
   for (const canal of cfg.canais) {
     if (lives.has(canal)) continue;
     const tile = document.createElement('section');
@@ -158,11 +171,15 @@ function montarTwitch() {
     const wv = document.createElement('webview');
     wv.setAttribute('partition', 'persist:twitch'); // login da Twitch separado das contas do jogo
     wv.setAttribute('src', `https://www.twitch.tv/${canal}`);
-    tile.append(wv);
+    const palco = document.createElement('div');
+    palco.className = 'palco';
+    palco.append(wv);
+    tile.append(palco);
     gridTw.append(tile);
+    escala.observe(palco);
     const l = { tile, wv, pronta: false, baus: 0, dia: hoje() };
     l.marcar = (estado, texto) => { tile.dataset.estado = estado; tile.querySelector('.estado').textContent = texto; };
-    wv.addEventListener('dom-ready', () => { l.pronta = true; l.marcar('ok', `assistindo · ${l.baus} baús hoje`); ajustarZoom(l); qualidadeLeve(l); });
+    wv.addEventListener('dom-ready', () => { l.pronta = true; l.marcar('ok', `assistindo · ${l.baus} baús hoje`); qualidadeLeve(l); });
     wv.addEventListener('render-process-gone', () => { l.pronta = false; l.marcar('caiu', 'caiu, voltando em 30s'); setTimeout(() => wv.reload(), 30000); });
     tile.querySelector('.recarregar').onclick = () => { l.pronta = false; wv.reload(); };
     tile.querySelector('.som').onclick = e => {
@@ -179,7 +196,6 @@ function montarTwitch() {
 
 setInterval(() => lives.forEach(async l => {
   if (l.dia !== hoje()) Object.assign(l, { dia: hoje(), baus: 0 });
-  ajustarZoom(l); // a Twitch navega por dentro e o Chromium às vezes desfaz o zoom
   if (!l.pronta || !await l.wv.executeJavaScript(CLICAR_BAU).catch(() => false)) return;
   l.baus++;
   l.marcar('ok', `assistindo · ${l.baus} baús hoje`);
@@ -209,7 +225,6 @@ $('#abaTwitch').onclick = () => mostrarAba('twitch');
 function aplicarConfig() {
   form.elements.canais.value = cfg.canais.join(' ');
   form.elements.recarregarMin.value = cfg.recarregarMin;
-  form.querySelectorAll('[name=chrome]').forEach(b => { b.checked = cfg.chrome.includes(+b.value); });
   $('#leve').ariaPressed = String(cfg.leve);
   contas.forEach(montarConta);
   contas.forEach(aplicarLeve);
@@ -226,14 +241,10 @@ $('#leve').onclick = () => salvar({ leve: !cfg.leve });
 form.onsubmit = async e => {
   e.preventDefault();
   const f = new FormData(form);
-  await salvar({ canais: f.get('canais'), chrome: f.getAll('chrome'), recarregarMin: f.get('recarregarMin') });
+  await salvar({ canais: f.get('canais'), recarregarMin: f.get('recarregarMin') });
   form.closest('details').open = false;
 };
-farm.onStatus(s => {
-  status = s;
-  contas.filter(c => cfg.chrome.includes(c.n)).forEach(montarConta);
-  atualizarResumo();
-});
+farm.onStatus(s => { status = s; atualizarResumo(); });
 farm.config().then(c => {
   cfg = c;
   aplicarConfig();

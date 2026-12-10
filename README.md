@@ -9,7 +9,7 @@ Rode `Idle Farm Setup <versão>.exe`. O app não é assinado, então o Windows p
 - **Contas:** as 4 em grade. Clique em "Conta N" para focar uma.
 - **Modo leve:** só a conta em foco desenha o jogo; as outras farmam como uma aba em segundo plano, e as lives ficam em 160p.
 - **Twitch:** até 4 lives ao mesmo tempo, com o baú resgatado sozinho e som por live. Faça login na Twitch uma vez, pela própria aba.
-- **Login com Google:** o Google bloqueia login dentro de apps como este. Em Configurações, marque a conta em "abrir no Chrome": ela roda numa janela própria do Chrome, onde o login funciona, e o app a reabre se fechar.
+- **Login com Google:** o Google bloqueia login dentro de apps como este. Clique em **Entrar com Google** no quadro da conta: o Chrome abre só para o login, o app traz a sessão do jogo para dentro e fecha o Chrome. Daí em diante a conta roda no app.
 - Fechar a janela deixa tudo rodando na bandeja, e o PC não dorme. Para parar, use **Sair** no ícone da bandeja.
 - Uma conta ou live que cair volta sozinha. Há também uma recarga agendada opcional.
 
