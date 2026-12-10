@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Idle Farm</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; flex-direction: column; background: #0f1115; color: #e6e6e6; font: 13px system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #171a21; border-bottom: 1px solid #262a33; }
+  header strong { font-size: 15px; margin-right: 4px; }
+  #resumo { flex: 1; color: #a3a8b8; }
+  button, summary { background: #262a33; color: inherit; border: 1px solid #333846; border-radius: 6px; padding: 4px 10px; cursor: pointer; font: inherit; }
+  button:hover, summary:hover { background: #303542; }
+  button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #22c55e; outline-offset: 1px; }
+  [role=tab][aria-selected=true], #leve[aria-pressed=true] { background: #14532d; border-color: #22c55e; }
+  details { position: relative; }
+  summary { list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  form { position: absolute; right: 0; top: 34px; z-index: 10; display: grid; gap: 12px; width: 320px; padding: 14px; background: #171a21; border: 1px solid #333846; border-radius: 8px; box-shadow: 0 8px 24px #0008; }
+  label { display: grid; gap: 4px; color: #a3a8b8; }
+  fieldset { border: 1px solid #333846; border-radius: 6px; margin: 0; padding: 8px 10px; color: #a3a8b8; }
+  fieldset label { display: inline-flex; gap: 4px; margin-right: 10px; color: #e6e6e6; }
+  .dica { margin: -6px 0 0; font-size: 12px; color: #8b90a0; }
+  input, select { background: #0f1115; color: inherit; border: 1px solid #333846; border-radius: 6px; padding: 6px; font: inherit; }
+  main { position: relative; flex: 1; min-height: 0; }
+  .vista { position: absolute; inset: 0; display: grid; gap: 6px; padding: 6px; visibility: hidden; }
+  .vista.ativa { visibility: visible; }
+  #grid { grid-template: 1fr 1fr / 1fr 1fr; }
+  #grid.modo-foco { grid-template: repeat(3, 1fr) / 3fr 1fr; }
+  #grid.modo-foco .foco { grid-area: 1 / 1 / 4 / 2; }
+  #grid.modo-foco section:not(.foco) { grid-column: 2; }
+  #twitch { grid-template: 1fr / 1fr; }
+  #twitch[data-n="2"] { grid-template: 1fr / 1fr 1fr; }
+  #twitch[data-n="3"], #twitch[data-n="4"] { grid-template: 1fr 1fr / 1fr 1fr; }
+  #twitch:empty::before { content: 'Adicione canais da Twitch em Configurações.'; place-self: center; color: #8b90a0; }
+  section { position: relative; display: flex; flex-direction: column; min-height: 0; background: #171a21; border: 1px solid #262a33; border-radius: 8px; overflow: hidden; }
+  .barra { display: flex; align-items: center; gap: 8px; padding: 4px 6px; }
+  .barra i { width: 9px; height: 9px; border-radius: 50%; background: #eab308; }
+  section[data-estado=ok] .barra i { background: #22c55e; }
+  section[data-estado=caiu] .barra i { background: #ef4444; }
+  .barra .nome { font-weight: 600; }
+  .estado { flex: 1; color: #8b90a0; }
+  webview { flex: 1; }
+  .aviso { display: none; position: absolute; inset: 34px 0 0; align-items: center; justify-content: center; padding: 24px; text-align: center; color: #8b90a0; }
+  section.leve .aviso, section.no-chrome .aviso { display: flex; }
+  section.leve webview { visibility: hidden; }
+</style>
+</head>
+<body>
+  <header>
+    <strong>Idle Farm</strong>
+    <div role="tablist" aria-label="Vistas">
+      <button role="tab" id="abaContas" aria-selected="true">Contas</button>
+      <button role="tab" id="abaTwitch" aria-selected="false">Twitch (0)</button>
+    </div>
+    <span id="resumo" aria-live="polite">carregando…</span>
+    <button id="leve" aria-pressed="false" title="Só a conta em foco desenha o jogo; lives em 160p">Modo leve</button>
+    <details>
+      <summary>Configurações</summary>
+      <form id="form">
+        <label>Canais da Twitch (até 4, separados por espaço)
+          <input name="canais" placeholder="canal1 canal2 ou links" autocomplete="off">
+        </label>
+        <p class="dica">A Twitch pode contar tempo assistido em só 1 ou 2 lives por vez. O baú é resgatado em todas.</p>
+        <fieldset>
+          <legend>Login com Google: abrir no Chrome</legend>
+          <label><input type="checkbox" name="chrome" value="1"> Conta 1</label>
+          <label><input type="checkbox" name="chrome" value="2"> Conta 2</label>
+          <label><input type="checkbox" name="chrome" value="3"> Conta 3</label>
+          <label><input type="checkbox" name="chrome" value="4"> Conta 4</label>
+        </fieldset>
+        <label>Recarregar as contas a cada
+          <select name="recarregarMin">
+            <option value="0">Desligado</option>
+            <option value="30">30 min</option>
+            <option value="60">1 hora</option>
+            <option value="180">3 horas</option>
+            <option value="360">6 horas</option>
+          </select>
+        </label>
+        <button>Salvar</button>
+      </form>
+    </details>
+  </header>
+  <main>
+    <div id="grid" class="vista ativa" role="tabpanel" aria-labelledby="abaContas"></div>
+    <div id="twitch" class="vista" role="tabpanel" aria-labelledby="abaTwitch" data-n="0"></div>
+  </main>
+  <script src="renderer.js"></script>
+</body>
+</html>

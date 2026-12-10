@@ -1,0 +1,34 @@
+{
+  "name": "idle-farm",
+  "productName": "Idle Farm",
+  "version": "1.1.0",
+  "private": true,
+  "description": "4 contas do PokeIdle numa janela, com modo leve e multi cam da Twitch",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis"
+  },
+  "build": {
+    "appId": "com.idlefarm.app",
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer.js",
+      "index.html",
+      "icon.png"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "shortcutName": "Idle Farm"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}
