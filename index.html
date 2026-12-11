@@ -18,18 +18,19 @@
   details { position: relative; }
   summary { list-style: none; }
   summary::-webkit-details-marker { display: none; }
-  form { position: absolute; right: 0; top: 34px; z-index: 10; display: grid; gap: 12px; width: 320px; padding: 14px; background: #171a21; border: 1px solid #333846; border-radius: 8px; box-shadow: 0 8px 24px #0008; }
+  form { position: absolute; right: 0; top: 34px; z-index: 10; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; width: 340px; max-width: calc(100vw - 24px); padding: 14px; background: #171a21; border: 1px solid #333846; border-radius: 8px; box-shadow: 0 8px 24px #0008; }
   label { display: grid; gap: 4px; color: #a3a8b8; }
   .dica { margin: -6px 0 0; font-size: 12px; color: #8b90a0; }
   label.check { display: flex; align-items: center; gap: 8px; }
-  fieldset.ext { display: grid; gap: 8px; margin: 0; padding: 8px; border: 1px solid #333846; border-radius: 6px; }
+  /* colunas minmax(0, 1fr): sem isso a grade alarga até caber o nome inteiro da extensão e o painel sai da janela */
+  fieldset.ext { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; margin: 0; padding: 8px; border: 1px solid #333846; border-radius: 6px; }
   fieldset.ext legend { padding: 0 4px; color: #a3a8b8; }
   .linha { display: flex; gap: 6px; }
   .linha input { flex: 1; min-width: 0; }
   #extMsg:empty { display: none; }
-  #extLista { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  #extLista { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
   #extLista li { display: flex; align-items: center; gap: 4px; }
-  #extLista .nome { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #extLista .nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #extLista button { padding: 2px 7px; }
   #extLista button[aria-pressed=true] { background: #14532d; border-color: #22c55e; }
   input, select { background: #0f1115; color: inherit; border: 1px solid #333846; border-radius: 6px; padding: 6px; font: inherit; }
