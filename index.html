@@ -21,6 +21,17 @@
   form { position: absolute; right: 0; top: 34px; z-index: 10; display: grid; gap: 12px; width: 320px; padding: 14px; background: #171a21; border: 1px solid #333846; border-radius: 8px; box-shadow: 0 8px 24px #0008; }
   label { display: grid; gap: 4px; color: #a3a8b8; }
   .dica { margin: -6px 0 0; font-size: 12px; color: #8b90a0; }
+  label.check { display: flex; align-items: center; gap: 8px; }
+  fieldset.ext { display: grid; gap: 8px; margin: 0; padding: 8px; border: 1px solid #333846; border-radius: 6px; }
+  fieldset.ext legend { padding: 0 4px; color: #a3a8b8; }
+  .linha { display: flex; gap: 6px; }
+  .linha input { flex: 1; min-width: 0; }
+  #extMsg:empty { display: none; }
+  #extLista { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  #extLista li { display: flex; align-items: center; gap: 4px; }
+  #extLista .nome { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #extLista button { padding: 2px 7px; }
+  #extLista button[aria-pressed=true] { background: #14532d; border-color: #22c55e; }
   input, select { background: #0f1115; color: inherit; border: 1px solid #333846; border-radius: 6px; padding: 6px; font: inherit; }
   main { position: relative; flex: 1; min-height: 0; }
   .vista { position: absolute; inset: 0; display: grid; gap: 6px; padding: 6px; visibility: hidden; }
@@ -78,7 +89,18 @@
             <option value="360">6 horas</option>
           </select>
         </label>
+        <label class="check"><input type="checkbox" name="semGpu"> Economizar RAM (sem aceleração de vídeo)</label>
+        <p class="dica">Economiza cerca de 1,5 GB. Desligue só se as lives da Twitch em qualidade alta pesarem no processador. A troca reabre o app.</p>
         <button>Salvar</button>
+        <fieldset class="ext">
+          <legend>Extensões da Chrome Web Store</legend>
+          <div class="linha">
+            <input name="extLink" placeholder="cole o link da extensão" autocomplete="off" aria-label="Link da extensão na Chrome Web Store">
+            <button type="button" id="extAdd">Adicionar</button>
+          </div>
+          <p class="dica" id="extMsg" role="status"></p>
+          <ul id="extLista" aria-label="Extensões instaladas: os números ligam e desligam cada conta"></ul>
+        </fieldset>
       </form>
     </details>
   </header>

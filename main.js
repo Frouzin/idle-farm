@@ -1,5 +1,5 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, powerSaveBlocker, session } = require('electron');
-const { spawn } = require('child_process');
+const { app, BrowserWindow, Tray, Menu, ipcMain, powerSaveBlocker, session, shell } = require('electron');
+const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -17,31 +17,133 @@ app.userAgentFallback = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/5
 const JOGO = 'https://pokeidle.io/app';
 const ICONE = path.join(__dirname, 'icon.png');
 const CFG = path.join(app.getPath('userData'), 'config.json');
-const cfg = { canais: [], recarregarMin: 0, leve: false, zoom: {} };
+const cfg = { canais: [], recarregarMin: 0, leve: false, zoom: {}, semGpu: true, extensoes: [] };
 try { Object.assign(cfg, JSON.parse(fs.readFileSync(CFG, 'utf8'))); } catch {}
 if (cfg.canal && !cfg.canais.length) cfg.canais = [cfg.canal]; // config da versão com 1 canal só
 for (const velho of ['canal', 'contaTwitch', 'chrome']) delete cfg[velho];
 const salvarCfg = () => fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2));
+// o jogo desenha em canvas 2D: sem GPU o processo de vídeo cai de ~1,6 GB para ~40 MB e a CPU quase não muda
+// (o custo aparece em lives da Twitch em qualidade alta, decodificadas pelo processador)
+if (cfg.semGpu) app.disableHardwareAcceleration();
 
-// ---- zoom por conta: em quadros pequenos as janelas do jogo (Market etc.) não cabem
+// ---- extensões da Chrome Web Store, ligadas conta por conta
+// shortcut: não atualiza sozinha; adicionar o mesmo link de novo baixa a versão nova
+const PASTA_EXT = path.join(app.getPath('userData'), 'extensoes');
+const TAR = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'); // vem no Windows 10+
+const carregadas = {}; // "conta:id da loja" -> id que o Electron deu
+async function baixarExtensao(id) {
+  const r = await fetch(`https://clients2.google.com/service/update2/crx?response=redirect&prodversion=${process.versions.chrome}&acceptformat=crx2,crx3&x=id%3D${id}%26uc`);
+  if (!r.ok) throw new Error(`a Chrome Web Store respondeu ${r.status}`);
+  const crx = Buffer.from(await r.arrayBuffer());
+  if (crx.toString('latin1', 0, 4) !== 'Cr24') throw new Error('o link não aponta para uma extensão');
+  // .crx = cabeçalho com assinaturas + zip; o tamanho do cabeçalho muda entre as versões 2 e 3
+  const inicio = crx.readUInt32LE(4) === 3 ? 12 + crx.readUInt32LE(8) : 16 + crx.readUInt32LE(8) + crx.readUInt32LE(12);
+  const destino = path.join(PASTA_EXT, id);
+  fs.rmSync(destino, { recursive: true, force: true });
+  fs.mkdirSync(destino, { recursive: true });
+  const zip = `${destino}.zip`;
+  fs.writeFileSync(zip, crx.subarray(inicio));
+  try {
+    // o tar do Windows recusa caminhos absolutos e "..", então nada sai da pasta da extensão
+    await new Promise((ok, falha) => execFile(TAR, ['-xf', zip, '-C', destino], e => (e ? falha(e) : ok())));
+  } finally {
+    fs.rmSync(zip, { force: true });
+  }
+  const m = JSON.parse(fs.readFileSync(path.join(destino, 'manifest.json'), 'utf8'));
+  const texto = s => typeof s === 'string' && !s.startsWith('__MSG_'); // __MSG_ = nome traduzido, que não resolvemos
+  const nome = [m.name, m.short_name].find(texto) || id;
+  const curto = [m.short_name, m.name].find(texto) || id;
+  // o app não tem a barra do Chrome: quem tem botão lá ganha um botão no quadro da conta que abre a página dela
+  // (o popup; senão as opções; senão a única página .html, como o Cockpit da Rotom Sniper)
+  const botao = m.action || m.browser_action;
+  const htmls = fs.readdirSync(destino).filter(f => f.endsWith('.html'));
+  let pagina = botao ? botao.default_popup || m.options_ui?.page || m.options_page || (htmls.length === 1 ? htmls[0] : null) : null;
+  if (pagina && (!/^[\w\-./]+$/.test(pagina) || pagina.includes('..'))) pagina = null;
+  return { id, nome: nome.slice(0, 80), curto: curto.slice(0, 24), versao: String(m.version || ''), pagina };
+}
+// carrega/descarrega para bater com cfg.extensoes; devolve as contas que precisam recarregar a página
+async function sincronizarExtensoes() {
+  const mudou = new Set();
+  const quer = new Set(cfg.extensoes.flatMap(e => e.contas.map(n => `${n}:${e.id}`)));
+  for (const chave of Object.keys(carregadas)) {
+    if (quer.has(chave)) continue;
+    const n = Number(chave.split(':')[0]);
+    if (paineis[chave] && !paineis[chave].isDestroyed()) paineis[chave].close();
+    session.fromPartition(`persist:conta${n}`).extensions.removeExtension(carregadas[chave]);
+    delete carregadas[chave];
+    mudou.add(n);
+  }
+  for (const chave of quer) {
+    if (carregadas[chave]) continue;
+    const [n, id] = chave.split(':');
+    try {
+      carregadas[chave] = (await session.fromPartition(`persist:conta${n}`).extensions.loadExtension(path.join(PASTA_EXT, id))).id;
+      mudou.add(Number(n));
+    } catch (e) {
+      console.error(`extensão ${id} na conta ${n}:`, e.message);
+    }
+  }
+  for (const pasta of fs.existsSync(PASTA_EXT) ? fs.readdirSync(PASTA_EXT) : []) {
+    if (!cfg.extensoes.some(e => e.id === pasta)) fs.rmSync(path.join(PASTA_EXT, pasta), { recursive: true, force: true });
+  }
+  return [...mudou];
+}
+const recarregarContas = contas => contas.length && win?.webContents.send('recarregar', contas);
+// página da extensão (ex.: Cockpit da Rotom) numa janela com a sessão da conta: ela enxerga o jogo e o
+// armazenamento daquela conta, como enxergaria a aba do pokeidle.io no Chrome
+const paineis = {}; // "conta:id" -> janela
+function abrirPainel(n, id) {
+  const chave = `${n}:${id}`;
+  const e = cfg.extensoes.find(x => x.id === id && x.contas.includes(n) && x.pagina);
+  if (!e || !carregadas[chave]) return;
+  if (paineis[chave] && !paineis[chave].isDestroyed()) return paineis[chave].show();
+  const p = paineis[chave] = new BrowserWindow({
+    width: 1160, height: 760, title: `${e.curto} · Conta ${n}`, icon: ICONE, autoHideMenuBar: true, backgroundColor: '#0f1115',
+    webPreferences: { session: session.fromPartition(`persist:conta${n}`), sandbox: true, contextIsolation: true },
+  });
+  p.on('page-title-updated', ev => ev.preventDefault()); // o título diz de qual conta é
+  p.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//.test(url)) shell.openExternal(url); // links (Discord, site) no navegador
+    return { action: 'deny' };
+  });
+  p.loadURL(`chrome-extension://${carregadas[chave]}/${e.pagina}`);
+}
+
+// ---- zoom por conta: em quadros pequenos as janelas do jogo (Market etc.) não cabem.
+// O quadro aplica o zoom por CSS (como nas lives): o zoom do Chromium em <webview> às vezes travava o tamanho
+// da página e valia dobrado depois de recarregar (70% virava 49%)
 const guests = {}; // conta -> webContents do jogo
 function aplicarZoom(n, f) {
-  const wc = guests[n];
-  if (!wc || wc.isDestroyed() || !Number.isFinite(f)) return;
+  if (![1, 2, 3, 4].includes(n) || !Number.isFinite(f)) return;
   f = Math.round(Math.min(1.5, Math.max(0.5, f)) * 10) / 10;
-  wc.setZoomFactor(f);
   cfg.zoom = { ...cfg.zoom, [n]: f };
   salvarCfg();
   win.webContents.send('zoom', { n, f });
 }
+// no modo leve as contas guardam imagens já desenhadas e lixo de JS: o aviso de "memória acabando" do Chromium
+// faz cada página soltar isso (~75 MB por conta); o jogo redesenha o que precisar quando voltar a aparecer
+async function liberarMemoria() {
+  for (const wc of Object.values(guests)) {
+    if (wc.isDestroyed()) continue;
+    try {
+      if (!wc.debugger.isAttached()) wc.debugger.attach('1.3');
+      await wc.debugger.sendCommand('Memory.simulatePressureNotification', { level: 'critical' });
+      await wc.debugger.sendCommand('HeapProfiler.collectGarbage');
+    } catch {} finally {
+      if (wc.debugger.isAttached()) wc.debugger.detach();
+    }
+  }
+}
+setInterval(() => { if (cfg.leve) liberarMemoria(); }, 5 * 60000);
+
 function prepararConta(wc) {
   const n = [1, 2, 3, 4].find(i => wc.session === session.fromPartition(`persist:conta${i}`));
   if (!n) return; // lives da Twitch não têm zoom
   guests[n] = wc;
-  wc.on('dom-ready', () => { wc.setZoomFactor(cfg.zoom[n] ?? 1); wc.executeJavaScript(ATALHOS_ZOOM).catch(() => {}); });
+  wc.on('dom-ready', () => wc.executeJavaScript(ATALHOS_ZOOM).catch(() => {}));
   wc.on('console-message', (e, ...antigo) => {
     const p = /^__idlefarm_zoom([+\-0])$/.exec(e.message ?? antigo[1])?.[1];
-    if (p) aplicarZoom(n, p === '0' ? 1 : wc.getZoomFactor() + (p === '+' ? 0.1 : -0.1));
+    if (p) aplicarZoom(n, p === '0' ? 1 : (cfg.zoom[n] ?? 1) + (p === '+' ? 0.1 : -0.1));
   });
 }
 // Ctrl +/−/0 e Ctrl+roda dentro do jogo: o teclado de uma conta não passa pelo app, então a página avisa pelo console
@@ -162,21 +264,53 @@ const limpar = {
     .filter(Boolean))].slice(0, 4),
   recarregarMin: v => Math.max(0, Math.floor(+v) || 0),
   leve: v => v === true,
+  semGpu: v => v === true,
+  // só liga/desliga contas ou remove extensões já baixadas; adicionar passa por 'ext-adicionar'
+  extensoes: v => [].concat(v ?? []).flatMap(e => {
+    const atual = cfg.extensoes.find(x => x.id === e?.id);
+    return atual ? [{ ...atual, contas: [1, 2, 3, 4].filter(n => [].concat(e.contas ?? []).includes(n)) }] : [];
+  }),
 };
 ipcMain.handle('config', () => cfg);
-ipcMain.handle('salvar', (_, novo) => {
+ipcMain.handle('salvar', async (_, novo) => {
+  const ligouLeve = novo.leve === true && !cfg.leve;
   for (const k in limpar) if (k in novo) cfg[k] = limpar[k](novo[k]);
   salvarCfg();
+  if (ligouLeve) setTimeout(liberarMemoria, 20000); // depois que as contas pararam de desenhar
+  if ('extensoes' in novo) recarregarContas(await sincronizarExtensoes());
   return cfg;
 });
+ipcMain.handle('ext-adicionar', async (_, link) => {
+  const id = /\b([a-p]{32})\b/.exec(String(link))?.[1];
+  if (!id) return { erro: 'Cole o link da extensão na Chrome Web Store.' };
+  const antiga = cfg.extensoes.find(x => x.id === id);
+  if (antiga) { // de novo = atualizar: descarrega antes de trocar os arquivos
+    cfg.extensoes = cfg.extensoes.filter(x => x !== antiga);
+    await sincronizarExtensoes();
+  }
+  try {
+    const e = await baixarExtensao(id);
+    cfg.extensoes = [...cfg.extensoes, { ...e, contas: antiga?.contas ?? [1, 2, 3, 4] }];
+    return { ok: e };
+  } catch (err) {
+    return { erro: `Não deu para baixar a extensão: ${err.message}` };
+  } finally {
+    salvarCfg();
+    recarregarContas(await sincronizarExtensoes());
+  }
+});
+// trocar a GPU só vale com o app reaberto
+ipcMain.handle('reiniciar', () => { app.relaunch(); app.quit(); });
 ipcMain.handle('entrar-google', (_, n) => entrarComGoogle(Number(n)));
+ipcMain.handle('ext-painel', (_, n, id) => { abrirPainel(Number(n), String(id)); });
 ipcMain.handle('zoom', (_, n, f) => aplicarZoom(Number(n), Number(f)));
 
 app.on('second-instance', () => { win.show(); win.focus(); });
 app.on('before-quit', () => { saindo = true; loginsAbertos.forEach(p => p.kill()); });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   powerSaveBlocker.start('prevent-app-suspension'); // PC não dorme enquanto o app estiver aberto
+  await sincronizarExtensoes(); // antes das contas abrirem: os scripts das extensões entram no começo da página
   criarJanela();
   criarTray();
   const nucleos = os.cpus().length;

@@ -45,6 +45,7 @@ const contas = [1, 2, 3, 4].map(n => {
   tile.innerHTML = `<div class="barra"><i></i>
     <button class="nome" aria-pressed="false" title="Focar / voltar à grade">Conta ${n}</button>
     <span class="estado"></span>
+    <span class="paineis"></span>
     <button class="google" title="O login acontece no Chrome e a conta volta para cá">Entrar com Google</button>
     <span class="zoom" role="group" aria-label="Zoom da conta ${n}">
       <button class="menos" aria-label="Diminuir zoom" title="Diminuir zoom (Ctrl − ou Ctrl + roda do mouse)">−</button>
@@ -71,7 +72,7 @@ const contas = [1, 2, 3, 4].map(n => {
   tile.querySelector('.google').onclick = () => entrarComGoogle(c);
   // zoom menor = o jogo enxerga uma tela maior e janelas como o Market cabem no quadro
   c.zoom = 1;
-  c.mostrarZoom = f => { c.zoom = f; tile.querySelector('.pct').textContent = `${Math.round(f * 100)}%`; };
+  c.mostrarZoom = f => { c.zoom = f; tile.style.setProperty('--s', f); tile.querySelector('.pct').textContent = `${Math.round(f * 100)}%`; };
   tile.querySelector('.menos').onclick = () => farm.zoom(n, c.zoom - 0.1);
   tile.querySelector('.mais').onclick = () => farm.zoom(n, c.zoom + 0.1);
   tile.querySelector('.pct').onclick = () => farm.zoom(n, 1);
@@ -109,7 +110,10 @@ function montarConta(c) {
   wv.addEventListener('dom-ready', () => { c.pronta = true; c.marcar('ok', 'rodando'); aplicarLeve(c); });
   wv.addEventListener('render-process-gone', caiu);
   wv.addEventListener('did-fail-load', e => { if (e.isMainFrame && e.errorCode !== -3) caiu(); });
-  c.tile.append(wv);
+  const palco = document.createElement('div'); // o zoom da conta (--s do quadro) vale no palco, como nas lives
+  palco.className = 'palco';
+  palco.append(wv);
+  c.tile.append(palco);
   c.marcar('carregando', 'carregando');
 }
 
@@ -235,6 +239,8 @@ $('#abaTwitch').onclick = () => mostrarAba('twitch');
 function aplicarConfig() {
   form.elements.canais.value = cfg.canais.join(' ');
   form.elements.recarregarMin.value = cfg.recarregarMin;
+  form.elements.semGpu.checked = cfg.semGpu;
+  montarExtensoes();
   $('#leve').ariaPressed = String(cfg.leve);
   contas.forEach(montarConta);
   contas.forEach(aplicarLeve);
@@ -251,9 +257,65 @@ $('#leve').onclick = () => salvar({ leve: !cfg.leve });
 form.onsubmit = async e => {
   e.preventDefault();
   const f = new FormData(form);
-  await salvar({ canais: f.get('canais'), recarregarMin: f.get('recarregarMin') });
+  const semGpu = form.elements.semGpu.checked;
+  const reabrir = semGpu !== cfg.semGpu;
+  await salvar({ canais: f.get('canais'), recarregarMin: f.get('recarregarMin'), semGpu });
   form.closest('details').open = false;
+  if (reabrir && confirm('A troca da aceleração de vídeo só vale com o app reaberto. Reabrir agora? As contas voltam sozinhas.')) farm.reiniciar();
 };
+// ---------- extensões: botões 1–4 ligam/desligam cada conta ----------
+const extMsg = $('#extMsg');
+function montarExtensoes() {
+  // botão no quadro da conta para extensões com página própria (o que seria o ícone na barra do Chrome)
+  for (const c of contas) {
+    c.tile.querySelector('.paineis').replaceChildren(...cfg.extensoes.filter(e => e.pagina && e.contas.includes(c.n)).map(e => {
+      const b = document.createElement('button');
+      b.textContent = e.curto;
+      b.title = `Abrir ${e.nome} da conta ${c.n}`;
+      b.onclick = () => farm.abrirPainel(c.n, e.id);
+      return b;
+    }));
+  }
+  $('#extLista').replaceChildren(...cfg.extensoes.map(e => {
+    const li = document.createElement('li');
+    const nome = document.createElement('span'); // nome vem do manifesto da extensão: só textContent
+    nome.className = 'nome';
+    nome.textContent = e.nome;
+    nome.title = `${e.nome} ${e.versao}`;
+    li.append(nome);
+    for (const n of [1, 2, 3, 4]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = n;
+      b.ariaPressed = String(e.contas.includes(n));
+      b.ariaLabel = `${e.nome} na conta ${n}`;
+      b.onclick = () => salvar({ extensoes: cfg.extensoes.map(x => x.id !== e.id ? x
+        : { ...x, contas: x.contas.includes(n) ? x.contas.filter(c => c !== n) : [...x.contas, n] }) });
+      li.append(b);
+    }
+    const rm = document.createElement('button');
+    rm.type = 'button';
+    rm.textContent = '✕';
+    rm.ariaLabel = rm.title = `Remover ${e.nome}`;
+    rm.onclick = () => salvar({ extensoes: cfg.extensoes.filter(x => x.id !== e.id) });
+    li.append(rm);
+    return li;
+  }));
+}
+$('#extAdd').onclick = async () => {
+  const campo = form.elements.extLink;
+  $('#extAdd').disabled = true;
+  extMsg.textContent = 'baixando da Chrome Web Store…';
+  const r = await farm.adicionarExtensao(campo.value);
+  $('#extAdd').disabled = false;
+  cfg = await farm.config();
+  montarExtensoes();
+  extMsg.textContent = r.erro || `${r.ok.nome} ${r.ok.versao} instalada. As contas marcadas recarregam para ela entrar.`;
+  if (!r.erro) campo.value = '';
+};
+form.elements.extLink.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#extAdd').click(); } };
+farm.onRecarregar(ns => ns.forEach(n => contas[n - 1].recarregar()));
+
 farm.onStatus(s => { status = s; atualizarResumo(); });
 farm.onZoom(({ n, f }) => contas[n - 1].mostrarZoom(f));
 farm.config().then(c => {
