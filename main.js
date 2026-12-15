@@ -308,8 +308,15 @@ ipcMain.handle('zoom', (_, n, f) => aplicarZoom(Number(n), Number(f)));
 app.on('second-instance', () => { win.show(); win.focus(); });
 app.on('before-quit', () => { saindo = true; loginsAbertos.forEach(p => p.kill()); });
 
+// Nas lives, iframe de fora da Twitch é anúncio ou rastreador (pubmatic, gumgum, doubleclick…): cada um vira
+// um processo de ~25 MB, e chegam a 25 por vez. Live, chat e baú ficam no domínio da Twitch; captchas do login passam.
+const IFRAME_LIVE = /(^|\.)(twitch\.tv|ttvnw\.net|jtvnw\.net|twitchcdn\.net|twitchsvc\.net|arkoselabs\.com|funcaptcha\.com|hcaptcha\.com|recaptcha\.net|challenges\.cloudflare\.com)$/;
+const iframeDeFora = d => d.resourceType === 'subFrame' && !IFRAME_LIVE.test(new URL(d.url).hostname)
+  && !(new URL(d.url).hostname === 'www.google.com' && new URL(d.url).pathname.startsWith('/recaptcha/'));
+
 app.whenReady().then(async () => {
   powerSaveBlocker.start('prevent-app-suspension'); // PC não dorme enquanto o app estiver aberto
+  session.fromPartition('persist:twitch').webRequest.onBeforeRequest((d, cb) => cb({ cancel: iframeDeFora(d) }));
   await sincronizarExtensoes(); // antes das contas abrirem: os scripts das extensões entram no começo da página
   criarJanela();
   criarTray();
