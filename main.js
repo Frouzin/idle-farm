@@ -232,7 +232,7 @@ function criarJanela() {
   });
   // contas e lives carregam sites de fora: nunca deixar uma webview ganhar preload ou acesso ao Node
   win.webContents.on('will-attach-webview', (e, prefs, params) => {
-    if (!/^persist:(conta[1-4]|twitch)$/.test(params.partition)) return e.preventDefault();
+    if (!/^persist:(conta[1-4]|twitch|kick)$/.test(params.partition)) return e.preventDefault();
     delete prefs.preload;
     Object.assign(prefs, { nodeIntegration: false, contextIsolation: true, sandbox: true });
   });
@@ -258,10 +258,13 @@ function criarTray() {
 
 // valida cada campo que chega da tela; campo ausente fica como está
 const limpar = {
-  // aceita "canal", "@canal" ou o link inteiro (com ?ref=... e afins), separados por espaço/vírgula
-  canais: v => [...new Set(String([].concat(v ?? []).join(' ')).split(/[\s,;]+/)
-    .map(c => c.replace(/^.*twitch\.tv\//i, '').replace(/^@/, '').match(/^\w*/)[0].toLowerCase())
-    .filter(Boolean))].slice(0, 4),
+  // Twitch: "canal", "@canal" ou o link inteiro (com ?ref=... e afins); Kick: o link (kick.com/canal) ou "kick:canal",
+  // guardado como "kick:canal". Separados por espaço/vírgula, até 4 lives no total
+  canais: v => [...new Set(String([].concat(v ?? []).join(' ')).split(/[\s,;]+/).map(c => {
+    if (!/kick\.com|^kick:/i.test(c)) return c.replace(/^.*twitch\.tv\//i, '').replace(/^@/, '').match(/^\w*/)[0].toLowerCase();
+    const slug = /(?:kick\.com\/|^kick:)@?([\w-]+)/i.exec(c)?.[1];
+    return slug ? 'kick:' + slug.toLowerCase() : '';
+  }).filter(Boolean))].slice(0, 4),
   recarregarMin: v => Math.max(0, Math.floor(+v) || 0),
   leve: v => v === true,
   semGpu: v => v === true,
@@ -308,15 +311,16 @@ ipcMain.handle('zoom', (_, n, f) => aplicarZoom(Number(n), Number(f)));
 app.on('second-instance', () => { win.show(); win.focus(); });
 app.on('before-quit', () => { saindo = true; loginsAbertos.forEach(p => p.kill()); });
 
-// Nas lives, iframe de fora da Twitch é anúncio ou rastreador (pubmatic, gumgum, doubleclick…): cada um vira
-// um processo de ~25 MB, e chegam a 25 por vez. Live, chat e baú ficam no domínio da Twitch; captchas do login passam.
-const IFRAME_LIVE = /(^|\.)(twitch\.tv|ttvnw\.net|jtvnw\.net|twitchcdn\.net|twitchsvc\.net|arkoselabs\.com|funcaptcha\.com|hcaptcha\.com|recaptcha\.net|challenges\.cloudflare\.com)$/;
+// Nas lives, iframe de fora da Twitch/Kick é anúncio, rastreador ou pagamento (pubmatic, gumgum, criteo, stripe…):
+// cada um vira um processo de ~25 MB, e na Twitch chegam a 25 por vez. Live, chat, baú e pontos ficam no domínio
+// do site; captchas do login passam.
+const IFRAME_LIVE = /(^|\.)(twitch\.tv|ttvnw\.net|jtvnw\.net|twitchcdn\.net|twitchsvc\.net|kick\.com|arkoselabs\.com|funcaptcha\.com|hcaptcha\.com|recaptcha\.net|challenges\.cloudflare\.com)$/;
 const iframeDeFora = d => d.resourceType === 'subFrame' && !IFRAME_LIVE.test(new URL(d.url).hostname)
   && !(new URL(d.url).hostname === 'www.google.com' && new URL(d.url).pathname.startsWith('/recaptcha/'));
 
 app.whenReady().then(async () => {
   powerSaveBlocker.start('prevent-app-suspension'); // PC não dorme enquanto o app estiver aberto
-  session.fromPartition('persist:twitch').webRequest.onBeforeRequest((d, cb) => cb({ cancel: iframeDeFora(d) }));
+  for (const p of ['persist:twitch', 'persist:kick']) session.fromPartition(p).webRequest.onBeforeRequest((d, cb) => cb({ cancel: iframeDeFora(d) }));
   await sincronizarExtensoes(); // antes das contas abrirem: os scripts das extensões entram no começo da página
   criarJanela();
   criarTray();

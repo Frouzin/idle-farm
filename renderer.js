@@ -165,7 +165,8 @@ const escala = new ResizeObserver(itens => itens.forEach(({ target }) =>
   target.style.setProperty('--s', Math.min(1, target.clientWidth / 1280) || 1)));
 
 async function qualidadeLeve(l) {
-  if (cfg.leve && l.pronta && await l.wv.executeJavaScript(QUALIDADE_160).catch(() => false)) l.wv.reload();
+  // shortcut: a Kick não guarda a qualidade no navegador e o menu do player não abriu por script; fica na que ela escolher
+  if (cfg.leve && l.pronta && !l.kick && await l.wv.executeJavaScript(QUALIDADE_160).catch(() => false)) l.wv.reload();
 }
 
 function montarTwitch() {
@@ -177,23 +178,25 @@ function montarTwitch() {
   }
   for (const canal of cfg.canais) {
     if (lives.has(canal)) continue;
+    const kick = canal.startsWith('kick:'), nome = kick ? canal.slice(5) : canal;
     const tile = document.createElement('section');
-    // canal já vem limpo do main (só letras, números e _)
-    tile.innerHTML = `<div class="barra"><i></i><b>${canal}</b><span class="estado">carregando</span>
-      <button class="som" aria-pressed="false" aria-label="Som da live de ${canal}" title="Som">🔇</button>
-      <button class="recarregar" aria-label="Recarregar live de ${canal}" title="Recarregar">⟳</button></div>`;
+    // canal já vem limpo do main (só letras, números, _ e -)
+    tile.innerHTML = `<div class="barra"><i></i><b>${nome}</b><span class="plataforma">${kick ? 'Kick' : 'Twitch'}</span><span class="estado">carregando</span>
+      <button class="som" aria-pressed="false" aria-label="Som da live de ${nome}" title="Som">🔇</button>
+      <button class="recarregar" aria-label="Recarregar live de ${nome}" title="Recarregar">⟳</button></div>`;
     const wv = document.createElement('webview');
-    wv.setAttribute('partition', 'persist:twitch'); // login da Twitch separado das contas do jogo
-    wv.setAttribute('src', `https://www.twitch.tv/${canal}`);
+    wv.setAttribute('partition', kick ? 'persist:kick' : 'persist:twitch'); // login de cada site separado das contas do jogo
+    wv.setAttribute('src', kick ? `https://kick.com/${nome}` : `https://www.twitch.tv/${canal}`);
     const palco = document.createElement('div');
     palco.className = 'palco';
     palco.append(wv);
     tile.append(palco);
     gridTw.append(tile);
     escala.observe(palco);
-    const l = { tile, wv, pronta: false, baus: 0, dia: hoje() };
+    const l = { tile, wv, kick, pronta: false, baus: 0, dia: hoje() };
     l.marcar = (estado, texto) => { tile.dataset.estado = estado; tile.querySelector('.estado').textContent = texto; };
-    wv.addEventListener('dom-ready', () => { l.pronta = true; l.marcar('ok', `assistindo · ${l.baus} baús hoje`); qualidadeLeve(l); });
+    l.assistindo = () => l.marcar('ok', kick ? 'assistindo' : `assistindo · ${l.baus} baús hoje`);
+    wv.addEventListener('dom-ready', () => { l.pronta = true; l.assistindo(); qualidadeLeve(l); });
     wv.addEventListener('render-process-gone', () => { l.pronta = false; l.marcar('caiu', 'caiu, voltando em 30s'); setTimeout(() => wv.reload(), 30000); });
     tile.querySelector('.recarregar').onclick = () => { l.pronta = false; wv.reload(); };
     tile.querySelector('.som').onclick = e => {
@@ -205,14 +208,14 @@ function montarTwitch() {
     lives.set(canal, l);
   }
   gridTw.dataset.n = cfg.canais.length;
-  $('#abaTwitch').textContent = `Twitch (${cfg.canais.length})`;
+  $('#abaTwitch').textContent = `Lives (${cfg.canais.length})`;
 }
 
 setInterval(() => lives.forEach(async l => {
   if (l.dia !== hoje()) Object.assign(l, { dia: hoje(), baus: 0 });
-  if (!l.pronta || !await l.wv.executeJavaScript(CLICAR_BAU).catch(() => false)) return;
+  if (l.kick || !l.pronta || !await l.wv.executeJavaScript(CLICAR_BAU).catch(() => false)) return;
   l.baus++;
-  l.marcar('ok', `assistindo · ${l.baus} baús hoje`);
+  l.assistindo();
   atualizarResumo();
 }), 10000);
 
@@ -220,9 +223,10 @@ setInterval(() => lives.forEach(async l => {
 function atualizarResumo() {
   const ok = contas.filter(c => c.tile.dataset.estado === 'ok').length;
   const baus = [...lives.values()].reduce((s, l) => s + l.baus, 0);
-  const tw = cfg.canais.length
-    ? `${cfg.canais.length} live${cfg.canais.length > 1 ? 's' : ''} · ${baus} baús hoje (+${baus * 50} pts)`
-    : 'Twitch: adicione canais em Configurações';
+  const n = cfg.canais.length, temTwitch = cfg.canais.some(c => !c.startsWith('kick:'));
+  const tw = n
+    ? `${n} live${n > 1 ? 's' : ''}${temTwitch ? ` · ${baus} baús hoje (+${baus * 50} pts)` : ''}`
+    : 'Lives: adicione canais em Configurações';
   resumo.textContent = `${ok}/4 contas rodando · ${tw} · CPU ${status.cpu}% · RAM ${status.ram} GB`;
 }
 
@@ -237,7 +241,7 @@ $('#abaContas').onclick = () => mostrarAba('grid');
 $('#abaTwitch').onclick = () => mostrarAba('twitch');
 
 function aplicarConfig() {
-  form.elements.canais.value = cfg.canais.join(' ');
+  form.elements.canais.value = cfg.canais.map(c => c.replace(/^kick:/, 'kick.com/')).join(' ');
   form.elements.recarregarMin.value = cfg.recarregarMin;
   form.elements.semGpu.checked = cfg.semGpu;
   montarExtensoes();
