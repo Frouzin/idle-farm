@@ -44,6 +44,7 @@ const contas = [1, 2, 3, 4].map(n => {
   const tile = document.createElement('section');
   tile.innerHTML = `<div class="barra"><i></i>
     <button class="nome" aria-pressed="false" title="Focar / voltar à grade">Conta ${n}</button>
+    <span class="plataforma jogo" hidden></span>
     <span class="estado"></span>
     <span class="paineis"></span>
     <button class="google" title="O login acontece no Chrome e a conta volta para cá">Entrar com Google</button>
@@ -93,12 +94,26 @@ async function entrarComGoogle(c) {
   c.recarregar();
 }
 
+// cada conta pode rodar outro jogo idle de navegador (Configurações); sem escolha, o PokeIdle
+const jogoDa = n => cfg.jogos?.[n] || JOGO;
 function montarConta(c) {
-  if (c.wv) return;
+  const url = jogoDa(c.n), host = new URL(url).host.replace(/^www\./, '');
+  const etiqueta = c.tile.querySelector('.jogo');
+  etiqueta.hidden = host === 'pokeidle.io';
+  etiqueta.textContent = host;
+  c.tile.querySelector('.google').hidden = host !== 'pokeidle.io'; // o login com Google copia a sessão do PokeIdle
+  if (c.wv) {
+    if (c.jogo === url) return;
+    c.jogo = url;
+    c.pronta = false;
+    c.marcar('carregando', 'carregando');
+    return c.wv.loadURL(url).catch(() => {}); // falha de carga cai no did-fail-load
+  }
+  c.jogo = url;
   const wv = c.wv = document.createElement('webview');
   wv.setAttribute('partition', `persist:conta${c.n}`); // sessão isolada: cada conta com seu login
   wv.setAttribute('allowpopups', ''); // login com Discord abre popup
-  wv.setAttribute('src', JOGO);
+  wv.setAttribute('src', url);
   let tentando = false;
   const caiu = () => {
     if (tentando || c.wv !== wv) return;
@@ -244,6 +259,7 @@ function aplicarConfig() {
   form.elements.canais.value = cfg.canais.map(c => c.replace(/^kick:/, 'kick.com/')).join(' ');
   form.elements.recarregarMin.value = cfg.recarregarMin;
   form.elements.semGpu.checked = cfg.semGpu;
+  for (const n of [1, 2, 3, 4]) form.elements[`jogo${n}`].value = cfg.jogos?.[n] ?? '';
   montarExtensoes();
   $('#leve').ariaPressed = String(cfg.leve);
   contas.forEach(montarConta);
@@ -263,7 +279,8 @@ form.onsubmit = async e => {
   const f = new FormData(form);
   const semGpu = form.elements.semGpu.checked;
   const reabrir = semGpu !== cfg.semGpu;
-  await salvar({ canais: f.get('canais'), recarregarMin: f.get('recarregarMin'), semGpu });
+  const jogos = Object.fromEntries([1, 2, 3, 4].map(n => [n, f.get(`jogo${n}`)]));
+  await salvar({ canais: f.get('canais'), recarregarMin: f.get('recarregarMin'), semGpu, jogos });
   form.closest('details').open = false;
   if (reabrir && confirm('A troca da aceleração de vídeo só vale com o app reaberto. Reabrir agora? As contas voltam sozinhas.')) farm.reiniciar();
 };

@@ -17,7 +17,7 @@ app.userAgentFallback = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/5
 const JOGO = 'https://pokeidle.io/app';
 const ICONE = path.join(__dirname, 'icon.png');
 const CFG = path.join(app.getPath('userData'), 'config.json');
-const cfg = { canais: [], recarregarMin: 0, leve: false, zoom: {}, semGpu: true, extensoes: [] };
+const cfg = { canais: [], recarregarMin: 0, leve: false, zoom: {}, semGpu: true, extensoes: [], jogos: {} };
 try { Object.assign(cfg, JSON.parse(fs.readFileSync(CFG, 'utf8'))); } catch {}
 if (cfg.canal && !cfg.canais.length) cfg.canais = [cfg.canal]; // config da versão com 1 canal só
 for (const velho of ['canal', 'contaTwitch', 'chrome']) delete cfg[velho];
@@ -266,6 +266,14 @@ const limpar = {
     return slug ? 'kick:' + slug.toLowerCase() : '';
   }).filter(Boolean))].slice(0, 4),
   recarregarMin: v => Math.max(0, Math.floor(+v) || 0),
+  // jogo de cada conta: endereço https (o "https://" é opcional); vazio ou inválido volta ao PokeIdle
+  jogos: v => Object.fromEntries([1, 2, 3, 4].flatMap(n => {
+    const s = String((typeof v === 'object' && v?.[n]) || '').trim();
+    try {
+      const u = new URL(/^[a-z][\w+.-]*:\/\//i.test(s) ? s : `https://${s}`);
+      return s && u.protocol === 'https:' && u.href.length <= 300 ? [[n, u.href]] : [];
+    } catch { return []; }
+  })),
   leve: v => v === true,
   semGpu: v => v === true,
   // só liga/desliga contas ou remove extensões já baixadas; adicionar passa por 'ext-adicionar'
