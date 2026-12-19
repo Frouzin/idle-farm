@@ -299,9 +299,11 @@ function montarExtensoes() {
     }
     const rm = document.createElement('button');
     rm.type = 'button';
-    rm.textContent = '✕';
-    rm.ariaLabel = rm.title = `Remover ${e.nome}`;
-    rm.onclick = () => salvar({ extensoes: cfg.extensoes.filter(x => x.id !== e.id) });
+    rm.textContent = 'Excluir';
+    rm.className = 'excluir';
+    rm.ariaLabel = rm.title = `Excluir ${e.nome}`;
+    rm.onclick = () => confirm(`Excluir a extensão "${e.nome}"? Ela sai de todas as contas e os arquivos são apagados.`)
+      && salvar({ extensoes: cfg.extensoes.filter(x => x.id !== e.id) });
     li.append(rm);
     return li;
   }));
