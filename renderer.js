@@ -356,12 +356,13 @@ farm.config().then(async c => {
 let auto = { contas: [], precos: {}, diario: [] };
 const fmt = v => (v == null ? '—' : Number(v).toLocaleString('pt-BR'));
 const motivoDe = n => auto.contas.find(a => a.n === n)?.motivo;
+const atividade = a => (a.ultimaLuta ? ` · ${fmt(a.derrotados)} derrotados, ${fmt(a.capturas)} capturas · última luta ${new Date(a.ultimaLuta).toLocaleTimeString('pt-BR')}` : '');
 function pintarSemTela(c) {
   const a = auto.contas.find(a => a.n === c.n);
   if (!cfg.semTela.includes(c.n) || !a) return;
   if (a.online) c.marcar('ok', 'sem tela · conectada');
   else if (a.motivo) c.marcar('caiu', `sem tela · ${a.motivo}`);
-  c.tile.querySelector('.aviso').textContent = `Sem tela (experimental): ${a.online ? `conectada${a.nick ? ` como ${a.nick}` : ''} · ${fmt(a.gold)} gold` : 'conectando…'}. "Com tela" traz a página de volta.`;
+  c.tile.querySelector('.aviso').textContent = `Sem tela (experimental): ${a.online ? `conectada${a.nick ? ` como ${a.nick}` : ''} · ${fmt(a.gold)} gold${atividade(a)}` : 'conectando…'}. "Com tela" traz a página de volta.`;
 }
 // as 4 linhas de contas são criadas uma vez: o estado chega várias vezes por segundo e recriar os botões perderia cliques
 const linhasConta = contas.map(c => {
@@ -379,7 +380,7 @@ function pintarAuto(s) {
   if (s) auto = s;
   for (const a of auto.contas) {
     const l = linhasConta[a.n - 1];
-    l.txt.textContent = `Conta ${a.n}${a.nick ? ` · ${a.nick}` : ''} · ${a.online ? 'conectada' : 'fora'}${a.motivo ? ` · ${a.motivo}` : ''}${a.gold != null ? ` · ${fmt(a.gold)} gold` : ''}`;
+    l.txt.textContent = `Conta ${a.n}${a.nick ? ` · ${a.nick}` : ''} · ${a.online ? 'conectada' : 'fora'}${a.motivo ? ` · ${a.motivo}` : ''}${a.gold != null ? ` · ${fmt(a.gold)} gold` : ''}${atividade(a)}`;
     l.b.textContent = a.semTela ? 'Com tela' : 'Sem tela';
     l.b.ariaLabel = `${l.b.textContent}: conta ${a.n}`;
   }

@@ -97,7 +97,8 @@ function criarAutomacao({ cfg, salvarCfg, wsJogo, origemJogo, guests, arquivoSes
     return {
       contas: CONTAS.map(n => {
         const c = contas[n];
-        return { n, nick: c.nick, gold: c.gold, orbs: c.orbs, online: c.online, motivo: c.motivo, semTela: cfg.semTela.includes(n), qtd: Object.fromEntries(cfg.mercado.regras.map(g => [g.itemId, Number(c.items?.[g.itemId] ?? 0)])) };
+        return { n, nick: c.nick, gold: c.gold, orbs: c.orbs, online: c.online, motivo: c.motivo, semTela: cfg.semTela.includes(n),
+          derrotados: c.derrotados ?? 0, capturas: c.capturas ?? 0, ultimaLuta: c.ultimaLuta ?? null, qtd: Object.fromEntries(cfg.mercado.regras.map(g => [g.itemId, Number(c.items?.[g.itemId] ?? 0)])) };
       }),
       mercadoEm: mercado.em, precos, diario,
     };
@@ -157,7 +158,13 @@ function criarAutomacao({ cfg, salvarCfg, wsJogo, origemJogo, guests, arquivoSes
     mudou();
   }
   function aoEvento(n, e) {
-    const A = cfg.avisos;
+    const A = cfg.avisos, c = contas[n];
+    // contagem desde que o app abriu: é como se vê que uma conta sem tela continua farmando
+    if (e.k === 'morte' || e.k === 'capturado') {
+      c.ultimaLuta = Date.now();
+      if (e.k === 'morte') c.derrotados = (c.derrotados ?? 0) + 1;
+      else c.capturas = (c.capturas ?? 0) + 1;
+    }
     if (e.k === 'capturado' && e.pokemon) {
       const p = e.pokemon, txt = `${p.nome} nv ${p.level} (${quem(n)})`;
       if (p.shiny && A.shiny) avisar('Shiny capturado!', txt, 'sparkles');
