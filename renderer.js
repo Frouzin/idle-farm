@@ -71,10 +71,12 @@ const contas = [1, 2, 3, 4].map(n => {
   tile.querySelector('.nome').onclick = () => focar(c);
   tile.querySelector('.google').onclick = () => entrarComGoogle(c);
   tile.querySelector('.semtela').onclick = async e => {
-    e.currentTarget.disabled = true;
-    const r = await farm.semTela(n, !cfg.semTela.includes(n));
-    e.currentTarget.disabled = false;
-    if (r.erro) c.marcar(tile.dataset.estado, r.erro);
+    const b = e.currentTarget; // depois do await o evento já não aponta para o botão
+    b.disabled = true;
+    try {
+      const r = await farm.semTela(n, !cfg.semTela.includes(n));
+      if (r?.erro) c.marcar(tile.dataset.estado, r.erro);
+    } finally { b.disabled = false; }
   };
   // zoom menor = o jogo enxerga uma tela maior e janelas como o Market cabem no quadro
   c.zoom = 1;
