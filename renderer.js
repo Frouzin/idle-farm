@@ -1,11 +1,10 @@
-const JOGO = 'https://pokeidle.io/app';
 const FPS_LEVE = 1;
 const $ = s => document.querySelector(s);
 const grid = $('#grid');
 const gridTw = $('#twitch');
 const resumo = $('#resumo');
 const form = $('#form');
-let cfg = { canais: [], recarregarMin: 0, leve: false };
+let cfg = { canais: [], recarregarMin: 0, leve: false, semTela: [] };
 let status = { ram: '0', cpu: 0 };
 
 // Roda dentro da página do jogo. No modo leve a conta se comporta como uma aba em segundo plano:
@@ -47,6 +46,7 @@ const contas = [1, 2, 3, 4].map(n => {
     <span class="estado"></span>
     <span class="paineis"></span>
     <button class="google" title="O login acontece no Chrome e a conta volta para cá">Entrar com Google</button>
+    <button class="semtela" aria-pressed="false" title="Experimental: a conta farma sem a página do jogo, pela conexão direta (menos RAM)">Sem tela</button>
     <span class="zoom" role="group" aria-label="Zoom da conta ${n}">
       <button class="menos" aria-label="Diminuir zoom" title="Diminuir zoom (Ctrl − ou Ctrl + roda do mouse)">−</button>
       <button class="pct" title="Voltar a 100% (Ctrl 0)">100%</button>
@@ -70,6 +70,12 @@ const contas = [1, 2, 3, 4].map(n => {
   tile.querySelector('.recarregar').onclick = c.recarregar;
   tile.querySelector('.nome').onclick = () => focar(c);
   tile.querySelector('.google').onclick = () => entrarComGoogle(c);
+  tile.querySelector('.semtela').onclick = async e => {
+    e.currentTarget.disabled = true;
+    const r = await farm.semTela(n, !cfg.semTela.includes(n));
+    e.currentTarget.disabled = false;
+    if (r.erro) c.marcar(tile.dataset.estado, r.erro);
+  };
   // zoom menor = o jogo enxerga uma tela maior e janelas como o Market cabem no quadro
   c.zoom = 1;
   c.mostrarZoom = f => { c.zoom = f; tile.style.setProperty('--s', f); tile.querySelector('.pct').textContent = `${Math.round(f * 100)}%`; };
@@ -94,11 +100,22 @@ async function entrarComGoogle(c) {
 }
 
 function montarConta(c) {
+  const sem = cfg.semTela.includes(c.n);
+  const b = c.tile.querySelector('.semtela');
+  b.textContent = sem ? 'Com tela' : 'Sem tela';
+  b.ariaPressed = String(sem);
+  c.tile.classList.toggle('semtela', sem);
+  if (sem) { // a página sai; a conta segue pela conexão direta do app (automacao.js)
+    if (c.wv) { c.wv.parentElement.remove(); c.wv = null; c.pronta = false; }
+    c.tile.classList.remove('leve');
+    if (c.tile.dataset.estado !== 'ok') c.marcar('semtela', 'sem tela · conectando');
+    return pintarSemTela(c);
+  }
   if (c.wv) return;
   const wv = c.wv = document.createElement('webview');
   wv.setAttribute('partition', `persist:conta${c.n}`); // sessão isolada: cada conta com seu login
   wv.setAttribute('allowpopups', ''); // login com Discord abre popup
-  wv.setAttribute('src', JOGO);
+  wv.setAttribute('src', cfg.jogo);
   let tentando = false;
   const caiu = () => {
     if (tentando || c.wv !== wv) return;
@@ -140,7 +157,8 @@ setInterval(() => {
   contas.filter(c => c.tile.dataset.estado === 'carregando' && Date.now() - c.desde > 120000).forEach(c => c.recarregar());
   if (!cfg.recarregarMin || Date.now() - ultimaRecarga < cfg.recarregarMin * 60000) return;
   ultimaRecarga = Date.now();
-  contas.filter(c => !c.tile.classList.contains('foco')).forEach(c => c.recarregar());
+  // conta aberta em outro lugar fica quieta: recarregar tomaria a sessão de volta
+  contas.filter(c => !c.tile.classList.contains('foco') && motivoDe(c.n) !== 'aberta em outro lugar').forEach(c => c.recarregar());
 }, 60000);
 
 // ---------- multi cam da Twitch ----------
@@ -231,7 +249,7 @@ function atualizarResumo() {
 }
 
 function mostrarAba(nome) {
-  for (const [aba, vista] of [['#abaContas', grid], ['#abaTwitch', gridTw]]) {
+  for (const [aba, vista] of [['#abaContas', grid], ['#abaTwitch', gridTw], ['#abaAuto', $('#auto')]]) {
     const ativa = vista.id === nome;
     $(aba).ariaSelected = String(ativa);
     vista.classList.toggle('ativa', ativa);
@@ -239,6 +257,7 @@ function mostrarAba(nome) {
 }
 $('#abaContas').onclick = () => mostrarAba('grid');
 $('#abaTwitch').onclick = () => mostrarAba('twitch');
+$('#abaAuto').onclick = () => mostrarAba('auto');
 
 function aplicarConfig() {
   form.elements.canais.value = cfg.canais.map(c => c.replace(/^kick:/, 'kick.com/')).join(' ');
@@ -324,9 +343,164 @@ farm.onRecarregar(ns => ns.forEach(n => contas[n - 1].recarregar()));
 
 farm.onStatus(s => { status = s; atualizarResumo(); });
 farm.onZoom(({ n, f }) => contas[n - 1].mostrarZoom(f));
-farm.config().then(c => {
+farm.config().then(async c => {
   cfg = c;
   contas.forEach(c => c.mostrarZoom(cfg.zoom?.[c.n] ?? 1));
   aplicarConfig();
+  montarAuto();
+  pintarAuto(await farm.estadoAuto());
   if (!cfg.canais.length) form.closest('details').open = true;
 });
+
+// ---------- automação: contas sem tela, avisos no celular e Mercado (a lógica fica em automacao.js) ----------
+let auto = { contas: [], precos: {}, diario: [] };
+const fmt = v => (v == null ? '—' : Number(v).toLocaleString('pt-BR'));
+const motivoDe = n => auto.contas.find(a => a.n === n)?.motivo;
+function pintarSemTela(c) {
+  const a = auto.contas.find(a => a.n === c.n);
+  if (!cfg.semTela.includes(c.n) || !a) return;
+  if (a.online) c.marcar('ok', 'sem tela · conectada');
+  else if (a.motivo) c.marcar('caiu', `sem tela · ${a.motivo}`);
+  c.tile.querySelector('.aviso').textContent = `Sem tela (experimental): ${a.online ? `conectada${a.nick ? ` como ${a.nick}` : ''} · ${fmt(a.gold)} gold` : 'conectando…'}. "Com tela" traz a página de volta.`;
+}
+// as 4 linhas de contas são criadas uma vez: o estado chega várias vezes por segundo e recriar os botões perderia cliques
+const linhasConta = contas.map(c => {
+  const li = document.createElement('li');
+  const txt = document.createElement('span');
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.onclick = () => c.tile.querySelector('.semtela').click();
+  li.append(txt, b);
+  $('#autoContas').append(li);
+  return { li, txt, b };
+});
+let ultimoDiario = '';
+function pintarAuto(s) {
+  if (s) auto = s;
+  for (const a of auto.contas) {
+    const l = linhasConta[a.n - 1];
+    l.txt.textContent = `Conta ${a.n}${a.nick ? ` · ${a.nick}` : ''} · ${a.online ? 'conectada' : 'fora'}${a.motivo ? ` · ${a.motivo}` : ''}${a.gold != null ? ` · ${fmt(a.gold)} gold` : ''}`;
+    l.b.textContent = a.semTela ? 'Com tela' : 'Sem tela';
+    l.b.ariaLabel = `${l.b.textContent}: conta ${a.n}`;
+  }
+  contas.forEach(pintarSemTela);
+  for (const tr of $('#mkRegras').children) {
+    const id = JSON.parse(tr.dataset.item), p = auto.precos[id] ?? {};
+    const conta = Number(tr.querySelector('[data-k=conta]').value);
+    tr.querySelector('.bolsa').textContent = fmt(auto.contas.find(a => a.n === conta)?.qtd?.[id]);
+    tr.querySelector('.menor').textContent = fmt(p.menor);
+    tr.querySelector('.media').textContent = p.media ? `${fmt(Math.round(p.media))} (${fmt(p.unidades)} vendidos)` : '—';
+    const est = tr.querySelector('.est');
+    est.textContent = p.estimativa ? `${p.estimativa.rotulo} (${Math.round(p.estimativa.r * 100)}%)` : '—';
+    est.dataset.r = !p.estimativa ? '' : p.estimativa.r <= 0.85 ? 'bom' : p.estimativa.r > 1.1 ? 'caro' : 'normal';
+  }
+  const chave = auto.diario.length + (auto.diario[0]?.em ?? '');
+  if (chave === ultimoDiario) return;
+  ultimoDiario = chave;
+  $('#mkDiario').replaceChildren(...auto.diario.map(d => {
+    const li = document.createElement('li');
+    li.textContent = `${new Date(d.em).toLocaleTimeString('pt-BR')} · ${d.n ? `Conta ${d.n}` : 'App'}: ${d.texto}`;
+    return li;
+  }));
+}
+farm.onAuto(pintarAuto);
+farm.onSemTela(lista => { cfg.semTela = lista; contas.forEach(montarConta); contas.forEach(aplicarLeve); atualizarResumo(); });
+
+function linhaRegra(g) {
+  const tr = document.createElement('tr');
+  tr.dataset.item = JSON.stringify(g.itemId);
+  tr.dataset.nome = g.nome;
+  const cel = el => { const td = document.createElement('td'); td.append(el); tr.append(td); return el; };
+  const campo = (k, rotulo, tipo = 'number') => {
+    const i = document.createElement('input');
+    i.type = tipo;
+    i.dataset.k = k;
+    i.ariaLabel = `${rotulo}: ${g.nome}`;
+    if (tipo === 'checkbox') i.checked = g[k]; else { i.value = g[k]; i.min = k === 'ajuste' ? '-50' : '0'; }
+    return cel(i);
+  };
+  cel(document.createElement('span')).textContent = g.nome; // nome vem do jogo: só textContent
+  const conta = cel(document.createElement('select'));
+  conta.dataset.k = 'conta';
+  conta.ariaLabel = `Conta que negocia ${g.nome}`;
+  for (const n of [1, 2, 3, 4]) conta.add(new Option(`Conta ${n}`, n, false, g.conta === n));
+  campo('comprar', 'Comprar', 'checkbox'); campo('ate', 'Comprar até ter'); campo('precoMax', 'Preço máximo');
+  campo('vender', 'Vender', 'checkbox'); campo('guardar', 'Guardar'); campo('piso', 'Piso'); campo('ajuste', 'Ajuste %');
+  for (const k of ['bolsa', 'menor', 'media', 'est']) cel(document.createElement('span')).className = k;
+  const rm = cel(document.createElement('button'));
+  rm.type = 'button';
+  rm.textContent = 'Excluir';
+  rm.ariaLabel = `Excluir ${g.nome} do Mercado`;
+  rm.onclick = () => { tr.remove(); $('#mkMsg').textContent = 'Removido. Salve o Mercado para valer.'; };
+  return tr;
+}
+const lerRegras = () => [...$('#mkRegras').children].map(tr => {
+  const g = { itemId: JSON.parse(tr.dataset.item), nome: tr.dataset.nome };
+  for (const el of tr.querySelectorAll('[data-k]')) g[el.dataset.k] = el.type === 'checkbox' ? el.checked : Number(el.value);
+  return g;
+});
+const lerAvisos = () => ({
+  ligado: $('#avLigado').checked, topico: cfg.avisos.topico, servidor: $('#avServidor').value.trim(),
+  shiny: $('#avShiny').checked, colecao: $('#avColecao').checked, mercado: $('#avMercado').checked, contas: $('#avContas').checked,
+  itens: $('#avItens').value,
+});
+// preenche os campos a partir da config salva (no começo e depois de salvar: não apaga o que está sendo digitado)
+function montarAuto() {
+  const A = cfg.avisos, M = cfg.mercado;
+  $('#avLigado').checked = A.ligado;
+  $('#avTopico').value = A.topico;
+  $('#avServidor').value = A.servidor;
+  for (const k of ['shiny', 'colecao', 'mercado', 'contas']) $(`#av${k[0].toUpperCase()}${k.slice(1)}`).checked = A[k];
+  $('#avItens').value = A.itens.join('\n');
+  $('#mkLigado').checked = M.ligado;
+  $('#mkSimular').checked = M.simular;
+  $('#mkReserva').value = M.reservaGold;
+  $('#mkRegras').replaceChildren(...M.regras.map(linhaRegra));
+  pintarAuto();
+}
+$('#avTopico').onfocus = e => e.target.select();
+$('#avCopiar').onclick = () => navigator.clipboard.writeText(cfg.avisos.topico).then(
+  () => { $('#avMsg').textContent = 'Tópico copiado.'; }, () => $('#avTopico').select());
+$('#avSalvar').onclick = async () => {
+  await salvar({ avisos: lerAvisos() });
+  montarAuto();
+  $('#avMsg').textContent = cfg.avisos.ligado ? 'Salvo. Os avisos estão ligados.' : 'Salvo. Os avisos estão desligados.';
+};
+$('#avTestar').onclick = async () => {
+  await salvar({ avisos: lerAvisos() });
+  montarAuto();
+  $('#avMsg').textContent = 'mandando…';
+  const r = await farm.testarAvisos();
+  $('#avMsg').textContent = r.erro ? `O teste não foi: ${r.erro}` : 'Teste enviado: confira o celular.';
+};
+let catalogo = [];
+$('#mkItem').onfocus = async () => {
+  catalogo = await farm.catalogo();
+  $('#mkCatalogo').replaceChildren(...catalogo.map(i => new Option(i.nome)));
+};
+$('#mkAdd').onclick = () => {
+  const nome = $('#mkItem').value.trim().toLowerCase();
+  const it = catalogo.find(i => i.nome.toLowerCase() === nome);
+  if (!it) {
+    $('#mkMsg').textContent = catalogo.length ? 'Escolha um item da lista.' : 'A lista de itens aparece quando alguma conta estiver conectada.';
+    return;
+  }
+  $('#mkRegras').append(linhaRegra({ itemId: it.id, nome: it.nome, conta: 1, comprar: false, ate: 0, precoMax: 0, vender: false, guardar: 0, piso: 0, ajuste: 0 }));
+  $('#mkItem').value = '';
+  $('#mkMsg').textContent = 'Item adicionado. Ajuste os campos e salve o Mercado.';
+};
+$('#mkSalvar').onclick = async () => {
+  const regras = lerRegras(), ligado = $('#mkLigado').checked, simular = $('#mkSimular').checked;
+  if (ligado && !simular && !(cfg.mercado.ligado && !cfg.mercado.simular)
+    && !confirm('A automação vai comprar e vender de verdade com o gold das contas. Continuar?')) return;
+  await salvar({ mercado: { ligado, simular, reservaGold: Number($('#mkReserva').value), regras } });
+  montarAuto();
+  const cortadas = regras.filter(g => g.comprar).length - cfg.mercado.regras.filter(g => g.comprar).length;
+  $('#mkMsg').textContent = cortadas > 0 ? 'Salvo. Cada item compra por uma conta só: a compra repetida virou só venda.' : 'Salvo.';
+};
+$('#mkLer').onclick = async () => {
+  $('#mkMsg').textContent = 'lendo os preços…';
+  await farm.lerMercado();
+  pintarAuto(await farm.estadoAuto());
+  $('#mkMsg').textContent = auto.mercadoEm ? `Preços lidos às ${new Date(auto.mercadoEm).toLocaleTimeString('pt-BR')}.` : 'Nenhuma conta conectada para ler o Mercado.';
+};

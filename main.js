@@ -1,8 +1,9 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, powerSaveBlocker, session, shell } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, powerSaveBlocker, session, shell, webContents } = require('electron');
 const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { criarAutomacao } = require('./automacao');
 
 if (!app.requestSingleInstanceLock()) app.exit(0);
 
@@ -14,10 +15,12 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // o mesmo user agent do Chromium que o app usa, sem o "Electron/..." que alguns sites e o player da Twitch recusam
 app.userAgentFallback = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome.split('.')[0]}.0.0.0 Safari/537.36`;
 
-const JOGO = 'https://pokeidle.io/app';
+// IDLEFARM_JOGO: só para testes, aponta as contas para um servidor do jogo de mentira nesta máquina
+const JOGO = /^http:\/\/(127\.0\.0\.1|localhost):\d+\/app$/.test(process.env.IDLEFARM_JOGO ?? '') ? process.env.IDLEFARM_JOGO : 'https://pokeidle.io/app';
+const ORIGEM_JOGO = new URL(JOGO).origin;
 const ICONE = path.join(__dirname, 'icon.png');
 const CFG = path.join(app.getPath('userData'), 'config.json');
-const cfg = { canais: [], recarregarMin: 0, leve: false, zoom: {}, semGpu: true, extensoes: [] };
+const cfg = { canais: [], recarregarMin: 0, leve: false, zoom: {}, semGpu: true, extensoes: [], avisos: {}, mercado: {}, semTela: [] };
 try { Object.assign(cfg, JSON.parse(fs.readFileSync(CFG, 'utf8'))); } catch {}
 if (cfg.canal && !cfg.canais.length) cfg.canais = [cfg.canal]; // config da versão com 1 canal só
 for (const velho of ['canal', 'contaTwitch', 'chrome']) delete cfg[velho];
@@ -54,10 +57,15 @@ async function baixarExtensao(id) {
   const nome = [m.name, m.short_name].find(texto) || id;
   const curto = [m.short_name, m.name].find(texto) || id;
   // o app não tem a barra do Chrome: quem tem botão lá ganha um botão no quadro da conta que abre a página dela
-  // (o popup; senão as opções; senão a única página .html, como o Cockpit da Rotom Sniper)
+  // (o popup; senão as opções; senão a página que o service worker abre no clique, como o Cockpit da Rotom Sniper;
+  // senão a única página .html)
   const botao = m.action || m.browser_action;
   const htmls = fs.readdirSync(destino).filter(f => f.endsWith('.html'));
-  let pagina = botao ? botao.default_popup || m.options_ui?.page || m.options_page || (htmls.length === 1 ? htmls[0] : null) : null;
+  const sw = m.background?.service_worker;
+  const abre = typeof sw === 'string' && /^[\w\-./]+$/.test(sw) && !sw.includes('..') && fs.existsSync(path.join(destino, sw))
+    ? [...new Set([...fs.readFileSync(path.join(destino, sw), 'utf8').matchAll(/getURL\(\s*['"]([\w\-./]+\.html)['"]/g)].map(x => x[1]))]
+    : [];
+  let pagina = botao ? botao.default_popup || m.options_ui?.page || m.options_page || (abre.length === 1 ? abre[0] : htmls.length === 1 ? htmls[0] : null) : null;
   if (pagina && (!/^[\w\-./]+$/.test(pagina) || pagina.includes('..'))) pagina = null;
   return { id, nome: nome.slice(0, 80), curto: curto.slice(0, 24), versao: String(m.version || ''), pagina };
 }
@@ -123,8 +131,7 @@ function aplicarZoom(n, f) {
 // no modo leve as contas guardam imagens já desenhadas e lixo de JS: o aviso de "memória acabando" do Chromium
 // faz cada página soltar isso (~75 MB por conta); o jogo redesenha o que precisar quando voltar a aparecer
 async function liberarMemoria() {
-  for (const wc of Object.values(guests)) {
-    if (wc.isDestroyed()) continue;
+  for (const wc of webContents.getAllWebContents().filter(w => w.getType() === 'webview')) { // contas e lives
     try {
       if (!wc.debugger.isAttached()) wc.debugger.attach('1.3');
       await wc.debugger.sendCommand('Memory.simulatePressureNotification', { level: 'critical' });
@@ -136,9 +143,10 @@ async function liberarMemoria() {
 }
 setInterval(() => { if (cfg.leve) liberarMemoria(); }, 5 * 60000);
 
+const contaDe = wc => [1, 2, 3, 4].find(i => wc.session === session.fromPartition(`persist:conta${i}`));
 function prepararConta(wc) {
-  const n = [1, 2, 3, 4].find(i => wc.session === session.fromPartition(`persist:conta${i}`));
-  if (!n) return; // lives da Twitch não têm zoom
+  const n = contaDe(wc);
+  if (!n) return; // lives não têm zoom
   guests[n] = wc;
   wc.on('dom-ready', () => wc.executeJavaScript(ATALHOS_ZOOM).catch(() => {}));
   wc.on('console-message', (e, ...antigo) => {
@@ -228,13 +236,15 @@ function criarJanela() {
     width: 1400, height: 900, title: 'Idle Farm', icon: ICONE, autoHideMenuBar: true,
     show: !process.argv.includes('--oculto'),
     backgroundColor: '#0f1115',
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), webviewTag: true, backgroundThrottling: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), webviewTag: true, backgroundThrottling: false, spellcheck: false },
   });
-  // contas e lives carregam sites de fora: nunca deixar uma webview ganhar preload ou acesso ao Node
+  // contas e lives carregam sites de fora: nada de Node; só as contas ganham a ponte com a conexão do jogo
+  // (spellcheck desligado: o corretor baixa e carrega dicionários que o jogo não usa)
   win.webContents.on('will-attach-webview', (e, prefs, params) => {
     if (!/^persist:(conta[1-4]|twitch|kick)$/.test(params.partition)) return e.preventDefault();
     delete prefs.preload;
-    Object.assign(prefs, { nodeIntegration: false, contextIsolation: true, sandbox: true });
+    if (params.partition.startsWith('persist:conta')) prefs.preload = path.join(__dirname, 'ponte-preload.js');
+    Object.assign(prefs, { nodeIntegration: false, contextIsolation: true, sandbox: true, spellcheck: false });
   });
   win.webContents.on('did-attach-webview', (_, wc) => prepararConta(wc));  win.loadFile('index.html');
   win.on('close', e => { if (!saindo) { e.preventDefault(); win.hide(); } });
@@ -269,12 +279,14 @@ const limpar = {
   leve: v => v === true,
   semGpu: v => v === true,
   // só liga/desliga contas ou remove extensões já baixadas; adicionar passa por 'ext-adicionar'
+  avisos: v => auto.limparAvisos(v),
+  mercado: v => auto.limparMercado(v),
   extensoes: v => [].concat(v ?? []).flatMap(e => {
     const atual = cfg.extensoes.find(x => x.id === e?.id);
     return atual ? [{ ...atual, contas: [1, 2, 3, 4].filter(n => [].concat(e.contas ?? []).includes(n)) }] : [];
   }),
 };
-ipcMain.handle('config', () => cfg);
+ipcMain.handle('config', () => ({ ...cfg, jogo: JOGO }));
 ipcMain.handle('salvar', async (_, novo) => {
   const ligouLeve = novo.leve === true && !cfg.leve;
   for (const k in limpar) if (k in novo) cfg[k] = limpar[k](novo[k]);
@@ -308,6 +320,26 @@ ipcMain.handle('entrar-google', (_, n) => entrarComGoogle(Number(n)));
 ipcMain.handle('ext-painel', (_, n, id) => { abrirPainel(Number(n), String(id)); });
 ipcMain.handle('zoom', (_, n, f) => aplicarZoom(Number(n), Number(f)));
 
+// ---- automação (automacao.js): a ponte de cada conta manda as mensagens do servidor do jogo para cá.
+// Nasce no ready: o cofre do Windows (safeStorage) com as sessões das contas sem tela só abre depois dele
+let auto;
+// só vale o que vem da página do jogo: se a conta navegar para outro site, ele não fala pela ponte
+const daPaginaDoJogo = e => { try { return new URL(e.sender.getURL()).origin === ORIGEM_JOGO; } catch { return false; } };
+ipcMain.on('ponte', (e, raw) => {
+  const n = contaDe(e.sender);
+  if (!n || !daPaginaDoJogo(e) || typeof raw !== 'string' || raw.length > 8e6) return;
+  try { auto.aoMensagem(n, JSON.parse(raw)); } catch {}
+});
+ipcMain.on('ponte-sessao', (e, origem) => {
+  const n = contaDe(e.sender);
+  e.returnValue = n && origem === ORIGEM_JOGO && auto ? auto.entregarSessao(n) : null;
+});
+ipcMain.handle('sem-tela', (_, n, ligar) => auto.definirSemTela(Number(n), ligar === true));
+ipcMain.handle('auto-estado', () => auto.estado());
+ipcMain.handle('catalogo', () => auto.catalogo());
+ipcMain.handle('avisos-testar', () => auto.testarAvisos());
+ipcMain.handle('mercado-ler', () => auto.lerMercadoAgora());
+
 app.on('second-instance', () => { win.show(); win.focus(); });
 app.on('before-quit', () => { saindo = true; loginsAbertos.forEach(p => p.kill()); });
 
@@ -322,6 +354,11 @@ app.whenReady().then(async () => {
   powerSaveBlocker.start('prevent-app-suspension'); // PC não dorme enquanto o app estiver aberto
   for (const p of ['persist:twitch', 'persist:kick']) session.fromPartition(p).webRequest.onBeforeRequest((d, cb) => cb({ cancel: iframeDeFora(d) }));
   await sincronizarExtensoes(); // antes das contas abrirem: os scripts das extensões entram no começo da página
+  auto = criarAutomacao({
+    cfg, salvarCfg, guests, wsJogo: ORIGEM_JOGO.replace(/^http/, 'ws'), origemJogo: ORIGEM_JOGO,
+    arquivoSessoes: path.join(app.getPath('userData'), 'sem-tela.bin'),
+    paraTela: (canal, dados) => win && !win.isDestroyed() && win.webContents.send(canal, dados),
+  });
   criarJanela();
   criarTray();
   const nucleos = os.cpus().length;

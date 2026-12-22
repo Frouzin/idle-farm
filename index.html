@@ -18,7 +18,7 @@
   details { position: relative; }
   summary { list-style: none; }
   summary::-webkit-details-marker { display: none; }
-  form { position: absolute; right: 0; top: 34px; z-index: 10; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; width: 340px; max-width: calc(100vw - 24px); max-height: calc(100vh - 60px); overflow-y: auto; padding: 14px; background: #171a21; border: 1px solid #333846; border-radius: 8px; box-shadow: 0 8px 24px #0008; }
+  #form { position: absolute; right: 0; top: 34px; z-index: 10; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; width: 340px; max-width: calc(100vw - 24px); max-height: calc(100vh - 60px); overflow-y: auto; padding: 14px; background: #171a21; border: 1px solid #333846; border-radius: 8px; box-shadow: 0 8px 24px #0008; }
   label { display: grid; gap: 4px; color: #a3a8b8; }
   .dica { margin: -6px 0 0; font-size: 12px; color: #8b90a0; }
   label.check { display: flex; align-items: center; gap: 8px; }
@@ -34,7 +34,7 @@
   #extLista button { padding: 2px 7px; }
   #extLista button[aria-pressed=true] { background: #14532d; border-color: #22c55e; }
   #extLista .excluir { color: #fca5a5; border-color: #7f1d1d; }
-  input, select { background: #0f1115; color: inherit; border: 1px solid #333846; border-radius: 6px; padding: 6px; font: inherit; }
+  input, select, textarea { background: #0f1115; color: inherit; border: 1px solid #333846; border-radius: 6px; padding: 6px; font: inherit; }
   main { position: relative; flex: 1; min-height: 0; }
   .vista { position: absolute; inset: 0; display: grid; gap: 6px; padding: 6px; visibility: hidden; }
   .vista.ativa { visibility: visible; }
@@ -65,6 +65,27 @@
   .aviso { display: none; position: absolute; inset: 34px 0 0; align-items: center; justify-content: center; padding: 24px; text-align: center; color: #8b90a0; }
   section.leve .aviso { display: flex; }
   section.leve webview { visibility: hidden; }
+  section.semtela .aviso { display: flex; }
+  .barra .semtela[aria-pressed=true] { background: #1e3a5f; border-color: #3b82f6; }
+  #auto { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); align-content: start; overflow-y: auto; }
+  .bloco { display: grid; gap: 8px; align-content: start; min-width: 0; padding: 12px; background: #171a21; border: 1px solid #262a33; border-radius: 8px; }
+  .bloco.largo { grid-column: 1 / -1; }
+  .bloco h2 { margin: 0; font-size: 14px; }
+  .bloco h3 { margin: 4px 0 0; font-size: 13px; color: #a3a8b8; }
+  .bloco .linha { flex-wrap: wrap; align-items: center; }
+  .bloco [role=status]:empty { display: none; }
+  .grade-checks { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  #autoContas, #mkDiario { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  #autoContas li { display: flex; align-items: center; gap: 8px; }
+  #autoContas li span { flex: 1; }
+  #mkDiario { max-height: 260px; overflow-y: auto; color: #a3a8b8; }
+  .tabela { overflow-x: auto; }
+  .tabela table { border-collapse: collapse; width: 100%; }
+  .tabela th, .tabela td { padding: 4px 6px; text-align: left; white-space: nowrap; border-bottom: 1px solid #262a33; }
+  .tabela th { color: #a3a8b8; font-weight: 500; }
+  .tabela input[type=number] { width: 86px; padding: 4px; }
+  .est[data-r=bom] { color: #86efac; }
+  .est[data-r=caro] { color: #fca5a5; }
 </style>
 </head>
 <body>
@@ -73,6 +94,7 @@
     <div role="tablist" aria-label="Vistas">
       <button role="tab" id="abaContas" aria-selected="true">Contas</button>
       <button role="tab" id="abaTwitch" aria-selected="false">Lives (0)</button>
+      <button role="tab" id="abaAuto" aria-selected="false">Automação</button>
     </div>
     <span id="resumo" aria-live="polite">carregando…</span>
     <button id="leve" aria-pressed="false" title="Só a conta em foco desenha o jogo; lives em 160p">Modo leve</button>
@@ -110,6 +132,55 @@
   <main>
     <div id="grid" class="vista ativa" role="tabpanel" aria-labelledby="abaContas"></div>
     <div id="twitch" class="vista" role="tabpanel" aria-labelledby="abaTwitch" data-n="0"></div>
+    <div id="auto" class="vista" role="tabpanel" aria-labelledby="abaAuto">
+      <div class="bloco">
+        <h2>Contas</h2>
+        <ul id="autoContas"></ul>
+        <p class="dica">Sem tela (experimental): a conta farma pela conexão direta com o servidor, sem a página do jogo, e gasta bem menos RAM. Extensões não rodam nela, e o jogo pode marcar a conta para revisão humana. Se ele pedir verificação, a página volta sozinha para você responder.</p>
+      </div>
+      <div class="bloco">
+        <h2>Avisos no celular</h2>
+        <p class="dica">Instale o app ntfy no celular (Android ou iPhone), toque em + e assine o tópico abaixo. Quem souber o nome do tópico também lê os avisos: não divulgue.</p>
+        <label class="check"><input type="checkbox" id="avLigado"> Mandar avisos</label>
+        <label>Tópico
+          <span class="linha"><input id="avTopico" readonly><button type="button" id="avCopiar">Copiar</button></span>
+        </label>
+        <div class="grade-checks">
+          <label class="check"><input type="checkbox" id="avShiny"> Shiny</label>
+          <label class="check"><input type="checkbox" id="avColecao"> Novo na coleção</label>
+          <label class="check"><input type="checkbox" id="avMercado"> Compras e vendas</label>
+          <label class="check"><input type="checkbox" id="avContas"> Conta caiu ou pede verificação</label>
+        </div>
+        <label>Itens que avisam quando caem (um por linha; parte do nome basta)
+          <textarea id="avItens" rows="3"></textarea>
+        </label>
+        <label>Servidor do ntfy <input id="avServidor" autocomplete="off"></label>
+        <span class="linha"><button type="button" id="avSalvar">Salvar avisos</button><button type="button" id="avTestar">Mandar teste</button></span>
+        <p class="dica" id="avMsg" role="status"></p>
+      </div>
+      <div class="bloco largo">
+        <h2>Mercado</h2>
+        <span class="linha">
+          <label class="check"><input type="checkbox" id="mkLigado"> Automação ligada</label>
+          <label class="check"><input type="checkbox" id="mkSimular"> Só simular (anota o que faria, sem comprar nem vender)</label>
+          <label class="check">Reserva de gold <input type="number" id="mkReserva" min="0"></label>
+        </span>
+        <div class="tabela"><table>
+          <thead><tr><th>Item</th><th>Conta</th><th>Comprar</th><th>até ter</th><th>preço máx.</th><th>Vender</th><th>guardar</th><th>piso</th><th>ajuste %</th><th>na bolsa</th><th>menor agora</th><th>média 7 dias</th><th>estimativa</th><th></th></tr></thead>
+          <tbody id="mkRegras"></tbody>
+        </table></div>
+        <span class="linha">
+          <input id="mkItem" list="mkCatalogo" placeholder="nome do item" autocomplete="off" aria-label="Item para adicionar ao Mercado"><datalist id="mkCatalogo"></datalist>
+          <button type="button" id="mkAdd">Adicionar item</button>
+          <button type="button" id="mkSalvar">Salvar Mercado</button>
+          <button type="button" id="mkLer">Ler preços agora</button>
+        </span>
+        <p class="dica" id="mkMsg" role="status"></p>
+        <p class="dica">Compra: quando a conta tem menos que "até ter" e há anúncio no preço máximo ou abaixo, compra o que falta sem tocar na reserva. Cada item compra por uma conta só, para as contas não disputarem o mesmo anúncio. Venda: o que passa de "guardar" é anunciado pela média de venda dos últimos 7 dias do próprio jogo, mais o ajuste, nunca abaixo do piso. Estimativa: menor preço de agora contra a média da semana (até 85% é bom momento; acima de 110%, caro). Os preços são lidos a cada 3 minutos.</p>
+        <h3>Diário</h3>
+        <ol id="mkDiario"></ol>
+      </div>
+    </div>
   </main>
   <script src="renderer.js"></script>
 </body>
