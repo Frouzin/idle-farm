@@ -45,6 +45,8 @@ test('um item compra por uma conta só e os números são saneados', () => {
   const pk = limparMercado({ pokemon: { comprar: [{ especie: ' Dragonite ', shiny: 'talvez', notaMin: 99 }, { especie: '' }], vender: [{ especie: 'Rattata', dias: 30 }] },
     leilao: { ligado: true, nomes: 'Dragonite\n\nRare House', lanceMax: -1 } });
   assert.deepEqual([pk.pokemon.comprar.length, pk.pokemon.comprar[0].especie, pk.pokemon.comprar[0].shiny, pk.pokemon.comprar[0].notaMin], [1, 'Dragonite', 'tanto', 10]);
+  // regra antiga (sem os campos novos) continua comprando, sem avisar, pelo preço máximo
+  assert.deepEqual([pk.pokemon.comprar[0].comprar, pk.pokemon.comprar[0].avisar, pk.pokemon.comprar[0].comprarAte], [true, false, 'fixo']);
   assert.equal(pk.pokemon.vender[0].dias, 7);
   assert.deepEqual([pk.leilao.nomes, pk.leilao.lanceMax], [['Dragonite', 'Rare House'], 0]);
 });
@@ -96,7 +98,7 @@ test('avisos: tópico aleatório, servidor só https ou localhost', () => {
   assert.deepEqual(limparAvisos({ itens: 'Rare Candy, Master Ball\n\n' }).itens, ['Rare Candy', 'Master Ball']);
 });
 
-const { copiaDoPokemon, candidatosPvp, placarPvp } = require('../automacao');
+const { copiaDoPokemon, candidatosPvp, placarPvp, trocaPvp } = require('../automacao');
 
 test('cópia do adversário vai no formato de pokémon de teste do Treino', () => {
   const pk = { id: 5, nome: 'Kyogre', speciesId: 382, level: 100, quality: 80, potencia: 3, shiny: 1, ivs: { hp: 10, atk: 9 }, tmElemental: 'WATER', tmFisico: true, refino: 4 };
@@ -120,4 +122,20 @@ test('placar: mais vitórias no Treino primeiro; quem não lutou vai para o fim'
   ], [], {});
   const r = placarPvp(cands, { f1: { x: true, y: false }, f2: { x: true, y: true }, f3: { erro: 'pokemon' } });
   assert.deepEqual(r.map(c => [c.nome, c.vitorias, c.lutas]), [['B', 2, 2], ['A', 1, 2], ['C', 0, 0]]);
+});
+
+test('troca automática: só para formação salva que ganhou mais que a em uso', () => {
+  const f = [{ slot: 1, nome: 'A', ids: [1] }, { slot: 2, nome: 'B', ids: [2] }];
+  const ordem = (time, placar) => placarPvp(candidatosPvp(f, time, {}), placar);
+  // A em uso ganhou 1 de 2, B ganhou 2 de 2: troca para B
+  assert.equal(trocaPvp(ordem([1], { f1: { x: true, y: false }, f2: { x: true, y: true } }), {})?.slot, 2);
+  // empate: fica como está
+  assert.equal(trocaPvp(ordem([1], { f1: { x: true, y: true }, f2: { x: true, y: true } }), {}), null);
+  // a melhor já está em uso
+  assert.equal(trocaPvp(ordem([2], { f1: { x: false }, f2: { x: true } }), {}), null);
+  // time do ranqueado que não é formação salva e ganhou mais: não há o que trocar
+  assert.equal(trocaPvp(ordem([9], { atual: { x: true }, f1: { x: false }, f2: { x: false } }), {}), null);
+  // melhor que parou com erro no Treino não vale
+  const p = { f1: { x: false }, f2: { x: true, erro: 'pokemon' } };
+  assert.equal(trocaPvp(ordem([1], p), p), null);
 });

@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('farm', {
   pvpTestar: () => ipcRenderer.invoke('pvp-testar'),
   pvpParar: () => ipcRenderer.invoke('pvp-parar'),
   pvpUsar: slot => ipcRenderer.invoke('pvp-usar', slot),
+  pvpTrocar: v => ipcRenderer.invoke('pvp-trocar', v),
   onAuto: cb => ipcRenderer.on('auto', (_, s) => cb(s)),
   onSemTela: cb => ipcRenderer.on('sem-tela', (_, l) => cb(l)),
 });

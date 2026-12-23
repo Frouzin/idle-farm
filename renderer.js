@@ -433,6 +433,7 @@ function pintarPvp() {
   if (p.n && document.activeElement !== $('#pvpConta')) $('#pvpConta').value = p.n;
   $('#pvpTestar').textContent = p.rodando ? 'Parar teste' : 'Testar formações';
   $('#pvpLer').disabled = p.rodando;
+  if (document.activeElement !== $('#pvpTrocar')) $('#pvpTrocar').checked = !!p.trocar;
   const meta = p.posicao == null ? '' : p.posicao <= 1000 ? ' · dentro do top 1000' : ` · faltam ${fmt(p.posicao - 1000)} posições para o top 1000`;
   $('#pvpRank').textContent = p.n && p.pontos != null
     ? `Conta ${p.n}: ${fmt(p.pontos)} pontos${p.posicao != null ? ` · posição ${fmt(p.posicao)}` : ''}${p.vitorias != null ? ` · ${fmt(p.vitorias)}V ${fmt(p.derrotas)}D` : ''}${meta}` : '';
@@ -477,6 +478,7 @@ $('#pvpLer').onclick = async () => {
   $('#pvpLer').disabled = false;
 };
 $('#pvpTestar').onclick = () => (auto.pvp?.rodando ? farm.pvpParar() : farm.pvpTestar());
+$('#pvpTrocar').onchange = e => farm.pvpTrocar(e.target.checked);
 farm.onSemTela(lista => { cfg.semTela = lista; contas.forEach(montarConta); contas.forEach(aplicarLeve); atualizarResumo(); });
 
 const CONTAS_OP = [1, 2, 3, 4].map(n => [n, `Conta ${n}`]);
@@ -531,7 +533,8 @@ function linhaRegra(g) {
 const SHINY_OP = [['tanto', 'tanto faz'], ['sim', 'só shiny'], ['nao', 'sem shiny']];
 const linhaCompraPk = r => linhaEditavel(r, r.especie || 'nova compra', [['especie', 'Espécie', 'text'], ['conta', 'Conta que compra', CONTAS_OP],
   ['moeda', 'Moeda', MOEDAS_OP], ['nivelMin', 'Nível mínimo'], ['notaMin', 'Nota mínima'], ['shiny', 'Shiny', SHINY_OP],
-  ['precoMax', 'Preço máximo'], ['quantos', 'Quantos comprar']], ['comprados', 'faixas']);
+  ['comprarAte', 'Teto', [['fixo', 'preço máx.'], ['rapido', 'rápido'], ['justo', 'justo']]], ['precoMax', 'Preço máximo'],
+  ['avisar', 'Avisar no celular', 'checkbox'], ['comprar', 'Comprar', 'checkbox'], ['quantos', 'Quantos comprar']], ['comprados', 'faixas']);
 const linhaVendaPk = r => linhaEditavel(r, r.especie || 'nova venda', [['especie', 'Espécie', 'text'], ['conta', 'Conta que vende', CONTAS_OP],
   ['moeda', 'Moeda', MOEDAS_OP], ['nivelMax', 'Nível máximo'], ['notaMax', 'Nota máxima'], ['preco', 'Preço'], ['dias', 'Dias anunciado'],
   ['renovar', 'Renovar', 'checkbox']], ['faixas']);
@@ -594,7 +597,8 @@ $('#mkAdd').onclick = () => {
   $('#mkMsg').textContent = 'Item adicionado. Ajuste os campos e salve o Mercado.';
 };
 $('#pkAddCompra').onclick = () => {
-  $('#pkCompra').append(linhaCompraPk({ especie: '', conta: 1, moeda: 'gold', nivelMin: 0, notaMin: 0, shiny: 'tanto', precoMax: 0, quantos: 1 }));
+  $('#pkCompra').append(linhaCompraPk({ especie: '', conta: 1, moeda: 'gold', nivelMin: 0, notaMin: 0, shiny: 'tanto', comprarAte: 'fixo', precoMax: 0,
+    avisar: true, comprar: false, quantos: 1 }));
   $('#mkMsg').textContent = 'Escreva a espécie como o jogo mostra, ajuste os campos e salve o Mercado.';
 };
 $('#pkAddVenda').onclick = () => {

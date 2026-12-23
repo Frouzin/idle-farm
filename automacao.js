@@ -117,6 +117,14 @@ function placarPvp(candidatos, placar) {
   }).sort((a, b) => (b.lutas ? b.vitorias / b.lutas : -1) - (a.lutas ? a.vitorias / a.lutas : -1) || taxa(b.real) - taxa(a.real));
 }
 
+// troca automática: só para formação salva que ganhou mais no Treino que a que está em uso (empate fica como está)
+const taxaTreino = c => (c?.lutas ? c.vitorias / c.lutas : -1);
+function trocaPvp(ordem, placar) {
+  const melhor = ordem[0], emUso = ordem.find(c => c.emUso);
+  return melhor && melhor.slot != null && !melhor.emUso && melhor.lutas > 0 && !placar[melhor.chave]?.erro
+    && taxaTreino(melhor) > taxaTreino(emUso) ? melhor : null;
+}
+
 // ---- validação do que vem da tela
 const limparAvisos = (v, atual = {}) => ({
   ligado: v?.ligado === true,
@@ -153,6 +161,7 @@ function limparMercado(v) {
   const comprarPk = [].concat(pk.comprar ?? []).slice(0, 20).flatMap(r => (especieDe(r?.especie) ? [{
     conta: contaDe(r.conta), especie: especieDe(r.especie), nivelMin: inteiro(r.nivelMin, 1e5), notaMin: Math.min(10, Math.max(0, +r.notaMin || 0)),
     shiny: umDe(r.shiny, ['tanto', 'sim', 'nao']), moeda: umDe(r.moeda, MOEDAS), precoMax: inteiro(r.precoMax), quantos: inteiro(r.quantos, 100),
+    comprarAte: umDe(r.comprarAte, ['fixo', 'rapido', 'justo']), comprar: r.comprar !== false, avisar: r.avisar === true, // regras da 1.6.0 compravam
   }] : []));
   const venderPk = [].concat(pk.vender ?? []).slice(0, 20).flatMap(r => (especieDe(r?.especie) ? [{
     conta: contaDe(r.conta), especie: especieDe(r.especie), nivelMax: inteiro(r.nivelMax, 1e5), notaMax: Math.min(10, Math.max(0, +r.notaMax || 0)),
@@ -376,6 +385,7 @@ function criarAutomacao({ cfg, salvarCfg, wsJogo, origemJogo, guests, arquivoSes
       }
       await lerVendas(leitor);
       if (M.leilao.ligado) await olharLeilao(leitor);
+      for (const r of M.pokemon.comprar) if (pronta(r.conta)) await olharPokemon(r.conta, r);
       if (!M.ligado) return;
       for (const n of prontas) {
         let meus;
@@ -386,7 +396,6 @@ function criarAutomacao({ cfg, salvarCfg, wsJogo, origemJogo, guests, arquivoSes
           if (g.vender && Number(contas[n].items?.[g.itemId] ?? 0) > g.guardar && await lerMeusUmaVez()) await vender(n, g, meus);
           if (g.vender && g.baixar && await lerMeusUmaVez()) await baixar(n, g, meus);
         }
-        for (const r of M.pokemon.comprar.filter(r => r.conta === n)) if (pronta(n)) await comprarPokemon(n, r);
         const vendePk = M.pokemon.vender.filter(r => r.conta === n);
         if (vendePk.length && pronta(n) && await lerMeusUmaVez()) await venderPokemons(n, vendePk, meus);
       }
@@ -467,21 +476,42 @@ function criarAutomacao({ cfg, salvarCfg, wsJogo, origemJogo, guests, arquivoSes
       anotar(n, r?.t === 'erro' ? `baixar ${g.nome} recusado pelo jogo: ${r.msg ?? r.chave}` : `baixou ${txt}`);
     }
   }
-  // pokémon: o anúncio mais barato da espécie que a regra aceita, um por ciclo, até a quantidade da regra
-  async function comprarPokemon(n, r) {
-    const M = cfg.mercado, c = contas[n], k = chaveCompraPk(r);
-    const livre = livreEm(c, r.moeda);
-    if ((cfg.pkComprados[k] ?? 0) >= r.quantos || !(r.precoMax > 0) || livre < PRECO_MIN[r.moeda]) return;
+  // teto de pokémon: o preço máximo, ou o preço rápido/justo das vendas de pokémon como os da regra (sem passar do máximo, se houver)
+  const tetoPk = r => {
+    if (r.comprarAte === 'fixo') return r.precoMax;
+    const f = faixasPk(r, true)?.[r.comprarAte] ?? 0;
+    return r.precoMax > 0 ? Math.min(f, r.precoMax) : f;
+  };
+  const hora = t => new Date(Number(t)).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  // pokémon: avisa cada anúncio no teto ou abaixo (uma vez) e compra o mais barato, um por ciclo, até a quantidade da regra.
+  // Avisar só lê o Mercado, então vale com a automação desligada; comprar precisa de preço máximo.
+  async function olharPokemon(n, r) {
+    const M = cfg.mercado, c = contas[n], k = chaveCompraPk(r), teto = tetoPk(r);
+    const compra = M.ligado && r.comprar && r.precoMax > 0 && (cfg.pkComprados[k] ?? 0) < r.quantos;
+    if (!(teto > 0) || !(compra || r.avisar)) return;
     const lista = await pedido(n, {
       t: 'market.listar', tipo: 'pokemon', moeda: r.moeda, busca: r.especie, ordem: 'baratos', criterios: [], elementos: [], tiposUnidos: true, categoria: '',
       soShiny: r.shiny === 'sim', soP5: false, soMega: false, soLendario: false, soTmElemental: false, soTmAoe: false, semOutland: false, pagina: 0, especieId: 0,
     }, m => m.t === 'market' && m.aba === 'vitrine');
     if (lista?.t !== 'market') return;
     const agora = Date.now();
-    const alvo = (lista.linhas ?? []).filter(a => a.estado === 'aberto' && a.tipo === 'pokemon' && a.moeda === r.moeda && !recusados.has(`c${a.id}`)
-      && !(Number(a.compravelEm) > agora) && a.preco <= r.precoMax && a.preco <= livre && pokemonParaComprar(fichaDe(a), r)).sort((a, b) => a.preco - b.preco)[0];
+    const bons = (lista.linhas ?? []).filter(a => a.estado === 'aberto' && a.tipo === 'pokemon' && a.moeda === r.moeda && a.preco <= teto
+      && pokemonParaComprar(fichaDe(a), r)).sort((a, b) => a.preco - b.preco);
+    const texto = a => { const f = fichaDe(a); return `${f.nome} nv ${f.level}${f.shiny ? ' shiny' : ''} (nota ${f.nota ?? '?'}) por ${a.preco} ${nomeMoeda(r.moeda)}`; };
+    if (r.avisar) {
+      const justo = faixasPk(r, true)?.justo;
+      for (const a of bons.filter(a => !avisados.has(`pk${a.id}`)).slice(0, 5)) { // o resto avisa no ciclo seguinte
+        avisados.add(`pk${a.id}`);
+        const txt = `${texto(a)}${justo ? ` (justo das vendas: ${justo})` : ''}${Number(a.compravelEm) > agora ? ` · pode comprar às ${hora(a.compravelEm)}` : ''}`;
+        anotar(n, `abaixo do preço: ${txt}`);
+        avisar('Pokémon abaixo do preço', `${txt} (${quem(n)})`, 'moneybag');
+      }
+    }
+    if (!compra) return;
+    const livre = livreEm(c, r.moeda);
+    const alvo = bons.find(a => !recusados.has(`c${a.id}`) && !(Number(a.compravelEm) > agora) && a.preco <= livre);
     if (!alvo) return;
-    const f = fichaDe(alvo), txt = `${f.nome} nv ${f.level}${f.shiny ? ' shiny' : ''} (nota ${f.nota ?? '?'}) por ${alvo.preco} ${nomeMoeda(r.moeda)}`;
+    const txt = texto(alvo);
     if (M.simular) return simulou(`c${alvo.id}`, `compraria ${txt}`, n);
     cfg.pkComprados[k] = (cfg.pkComprados[k] ?? 0) + 1; // conta antes: se a resposta se perder, não compra dois
     salvarCfg();
@@ -537,7 +567,7 @@ function criarAutomacao({ cfg, salvarCfg, wsJogo, origemJogo, guests, arquivoSes
       const lance = Number(lote.lanceAtual) || 0;
       if (avisados.has(lote.id) || !L.nomes.some(x => nome.toLowerCase().includes(x.toLowerCase())) || (L.lanceMax && lance > L.lanceMax)) continue;
       avisados.add(lote.id);
-      const fecha = lote.fechaEm ? ` · fecha às ${new Date(Number(lote.fechaEm)).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '';
+      const fecha = lote.fechaEm ? ` · fecha às ${hora(lote.fechaEm)}` : '';
       const txt = `${nome}${lote.ficha?.level ? ` nv ${lote.ficha.level}` : ''} · ${lance ? `lance ${lance} gemas` : 'sem lances'}${fecha}`;
       anotar(0, `leilão: ${txt}`);
       avisar('Leilão', txt, 'hammer');
@@ -548,11 +578,11 @@ function criarAutomacao({ cfg, salvarCfg, wsJogo, origemJogo, guests, arquivoSes
 
   // ---- PvP: cada formação salva luta no Treino do jogo contra cópias dos times de quem a conta enfrentou por último
   // (a faixa de pontos em que ela joga). Uma luta por vez, no intervalo que o próprio Treino manda esperar.
-  const lab = { n: null, rank: null, posicao: null, formacoes: [], time: [], casas: {}, oponentes: [], placar: {}, em: 0,
+  const lab = { n: null, rank: null, posicao: null, formacoes: [], time: [], casas: {}, oponentes: [], placar: {}, em: 0, trocar: false,
     ...cfg.pvp, rodando: false, feitas: 0, total: 0, proximaEm: 0, msg: '' };
   const guardarLab = () => {
-    const { n, rank, posicao, formacoes, time, casas, oponentes, placar, em } = lab;
-    cfg.pvp = { n, rank, posicao, formacoes, time, casas, oponentes, placar, em };
+    const { n, rank, posicao, formacoes, time, casas, oponentes, placar, em, trocar } = lab;
+    cfg.pvp = { n, rank, posicao, formacoes, time, casas, oponentes, placar, em, trocar };
     salvarCfg();
   };
   const nickDe = o => (typeof o === 'string' ? o : o?.nick ?? '');
@@ -644,8 +674,17 @@ function criarAutomacao({ cfg, salvarCfg, wsJogo, origemJogo, guests, arquivoSes
         }
       }
       const melhor = placarPvp(cands, lab.placar)[0];
-      lab.msg = `Teste pronto. Melhor: ${melhor.nome} (${melhor.vitorias}/${melhor.lutas}).`;
-      anotar(n, `PvP: ${lab.msg}`);
+      let msg = `Teste pronto. Melhor: ${melhor.nome} (${melhor.vitorias}/${melhor.lutas}).`;
+      anotar(n, `PvP: ${msg}`);
+      if (lab.trocar) {
+        // o time pode ter mudado no jogo durante o teste: decide pelo que está em uso agora
+        const ordem = placarPvp(candidatosPvp(lab.formacoes, lab.time, lab.casas), lab.placar), nova = trocaPvp(ordem, lab.placar);
+        if (nova) {
+          const r = await pvpUsar(nova.slot);
+          msg += r.erro ? ` ${r.erro}` : ` Trocou o ranqueado para "${nova.nome}".`;
+        } else msg += ordem[0]?.emUso ? ' A formação em uso já é a melhor.' : ' Não trocou: a formação em uso ganhou tanto quanto a melhor.';
+      }
+      lab.msg = msg;
       return {};
     } finally {
       lab.rodando = false;
@@ -662,13 +701,14 @@ function criarAutomacao({ cfg, salvarCfg, wsJogo, origemJogo, guests, arquivoSes
     avisoPvp(`"${f.nome}" passou a ser o time do ranqueado.`);
     return {};
   }
+  function pvpTrocar(v) { lab.trocar = v; guardarLab(); mudou(); return {}; }
   function estadoPvp() {
     const cands = candidatosPvp(lab.formacoes, lab.time, lab.casas);
     return {
       n: lab.n, pontos: lab.rank?.pontos ?? null, vitorias: lab.rank?.vitorias ?? null, derrotas: lab.rank?.derrotas ?? null, posicao: lab.posicao,
       oponentes: lab.oponentes.map(o => ({ nick: o.nick, pontos: o.pontos, nomes: o.nomes })),
       linhas: placarPvp(cands, lab.placar).map(c => ({ ...c, resultados: lab.placar[c.chave] ?? {} })),
-      rodando: lab.rodando, feitas: lab.feitas, total: lab.total, proximaEm: lab.proximaEm, msg: lab.msg, em: lab.em,
+      rodando: lab.rodando, feitas: lab.feitas, total: lab.total, proximaEm: lab.proximaEm, msg: lab.msg, em: lab.em, trocar: lab.trocar,
     };
   }
 
@@ -771,7 +811,7 @@ function criarAutomacao({ cfg, salvarCfg, wsJogo, origemJogo, guests, arquivoSes
     catalogo: () => [...catalogo].map(([id, nome]) => ({ id, nome })).sort((a, b) => a.nome.localeCompare(b.nome)),
     testarAvisos: () => postar('Idle Farm', 'Teste: os avisos do Idle Farm estão chegando.', 'white_check_mark').then(() => ({}), e => ({ erro: e.message })),
     lerMercadoAgora: () => cicloMercado(),
-    pvpLer, pvpTestar, pvpUsar, pvpParar: () => { lab.rodando = false; lab.msg = 'Teste parado.'; mudou(); },
+    pvpLer, pvpTestar, pvpUsar, pvpTrocar, pvpParar: () => { lab.rodando = false; lab.msg = 'Teste parado.'; mudou(); },
     limparAvisos: v => limparAvisos(v, cfg.avisos),
     limparMercado,
     fecharTudo: () => Promise.all(CONTAS.map(desconectar)),
@@ -779,4 +819,4 @@ function criarAutomacao({ cfg, salvarCfg, wsJogo, origemJogo, guests, arquivoSes
 }
 
 module.exports = { criarAutomacao, estimativa, planoDeCompra, precoDeVenda, limparMercado, limparAvisos,
-  precoDaVenda, faixasDePreco, fichaDe, precoParaBaixar, pokemonParaComprar, pokemonParaVender, copiaDoPokemon, candidatosPvp, placarPvp };
+  precoDaVenda, faixasDePreco, fichaDe, precoParaBaixar, pokemonParaComprar, pokemonParaVender, copiaDoPokemon, candidatosPvp, placarPvp, trocaPvp };

@@ -167,6 +167,7 @@
           <select id="pvpConta" aria-label="Conta do PvP"></select>
           <button type="button" id="pvpLer">Ler PvP</button>
           <button type="button" id="pvpTestar">Testar formações</button>
+          <label class="check"><input type="checkbox" id="pvpTrocar"> Trocar para a melhor ao terminar</label>
         </span>
         <p id="pvpRank" role="status"></p>
         <p class="dica" id="pvpMsg" role="status"></p>
@@ -174,7 +175,7 @@
           <thead><tr id="pvpCab"></tr></thead>
           <tbody id="pvpLinhas"></tbody>
         </table></div>
-        <p class="dica">Ler PvP pega as formações salvas no jogo e o time de agora dos últimos 8 adversários do ranqueado, que é a faixa de pontos em que a conta joga. Testar coloca cada formação contra cada adversário no Treino do próprio jogo: quem calcula a luta é o servidor, e o Treino não mexe em HP, XP nem na posição do ranking. As lutas vão uma por vez, no intervalo que o Treino pede (hoje, cerca de 5 minutos: 8 adversários dão uns 40 minutos por formação). As cópias dos adversários vão sem refino e sem bônus de ginásio. Na conta com tela, o jogo mostra o replay de cada luta. Sem formações salvas, só o time de agora é testado: para comparar ideias, salve-as como formações no jogo e leia de novo. Com VIP, a fila automática do jogo joga as partidas com a formação que estiver em uso.</p>
+        <p class="dica">Ler PvP pega as formações salvas no jogo e o time de agora dos últimos 8 adversários do ranqueado, que é a faixa de pontos em que a conta joga. Testar coloca cada formação contra cada adversário no Treino do próprio jogo: quem calcula a luta é o servidor, e o Treino não mexe em HP, XP nem na posição do ranking. As lutas vão uma por vez, no intervalo que o Treino pede (hoje, cerca de 5 minutos: 8 adversários dão uns 40 minutos por formação). As cópias dos adversários vão sem refino e sem bônus de ginásio. Na conta com tela, o jogo mostra o replay de cada luta. Sem formações salvas, só o time de agora é testado: para comparar ideias, salve-as como formações no jogo e leia de novo. Com VIP, a fila automática do jogo joga as partidas com a formação que estiver em uso. Com "Trocar para a melhor", ao terminar o teste o app põe no ranqueado a formação salva que mais ganhou no Treino, se ela ganhou mais que a que está em uso (empate fica como está; teste parado no meio não troca).</p>
       </div>
       <div class="bloco largo">
         <h2>Mercado</h2>
@@ -194,8 +195,8 @@
         </span>
         <h3>Pokémon</h3>
         <div class="tabela"><table>
-          <caption>Comprar</caption>
-          <thead><tr><th>Espécie</th><th>Conta</th><th>Moeda</th><th>nível mín.</th><th>nota mín.</th><th>shiny</th><th>preço máx.</th><th>quantos</th><th>comprados</th><th title="só vendas da semana de pokémon que esta regra compraria">vendas reais: rápido / justo / alto</th><th></th></tr></thead>
+          <caption>Comprar ou avisar abaixo do preço</caption>
+          <thead><tr><th>Espécie</th><th>Conta</th><th>Moeda</th><th>nível mín.</th><th>nota mín.</th><th>shiny</th><th>teto</th><th>preço máx.</th><th>Avisar</th><th>Comprar</th><th>quantos</th><th>comprados</th><th title="só vendas da semana de pokémon que esta regra compraria">vendas reais: rápido / justo / alto</th><th></th></tr></thead>
           <tbody id="pkCompra"></tbody>
         </table></div>
         <div class="tabela"><table>
@@ -204,7 +205,7 @@
           <tbody id="pkVenda"></tbody>
         </table></div>
         <span class="linha">
-          <button type="button" id="pkAddCompra">Adicionar compra de pokémon</button>
+          <button type="button" id="pkAddCompra">Adicionar compra ou aviso de pokémon</button>
           <button type="button" id="pkAddVenda">Adicionar venda de pokémon</button>
         </span>
         <h3>Leilão</h3>
@@ -221,7 +222,7 @@
         </span>
         <p class="dica" id="mkMsg" role="status"></p>
         <p class="dica">Compra de item: quando a conta tem menos que "até ter" e há anúncio no teto ou abaixo, compra o que falta sem tocar na reserva. O teto é o preço máximo, ou o preço rápido ou justo das vendas reais da semana, nunca acima do preço máximo. Cada item compra por uma conta só em cada moeda, para as contas não disputarem o mesmo anúncio. Venda de item: o que passa de "guardar" é anunciado pela média de 7 dias do jogo ou pelo preço rápido, justo ou alto das vendas reais, mais o ajuste, nunca abaixo do piso. Baixar: anúncio parado há 6 horas com alguém mais barato desce para 1 abaixo do menor, nunca abaixo do piso. Vendas reais: o histórico de vendas de todo o Mercado na última semana, relido a cada 30 minutos; com menos de 5 vendas fica em branco. Estimativa: menor preço de agora contra a média da semana (até 85% é bom momento; acima de 110%, caro).</p>
-        <p class="dica">Pokémon, compra: o anúncio mais barato da espécie com nível, nota e shiny da regra, até o preço máximo, um por ciclo, até "quantos" (a contagem fica guardada: para comprar mais, aumente "quantos"). Venda do depot: um pokémon por regra a cada ciclo, só do depot, nunca shiny, inicial, da coleção, com apelido, refino, TM ou item; a estadia (taxa diária do jogo) sai do gold. Renovar estende o anúncio que vence em menos de 1 hora pelos mesmos dias. Item anunciado não vence no jogo, então não precisa renovar. Leilão: só avisa no celular (lote com nome da lista e lance até o limite, uma vez por lote, olhando a cada 10 minutos); o lance é seu, no jogo. O Mercado é lido a cada 3 minutos.</p>
+        <p class="dica">Pokémon, teto: o preço máximo, ou o preço rápido ou justo das vendas reais de pokémon como os da regra (mesma espécie, nível, nota e shiny), sem passar do preço máximo se houver um. Avisar: manda no celular cada anúncio no teto ou abaixo, uma vez por anúncio, mesmo com a automação desligada (até 5 por regra a cada 3 minutos). Comprar: o anúncio mais barato no teto, um por ciclo, até "quantos" (a contagem fica guardada: para comprar mais, aumente "quantos"); precisa de preço máximo. Venda do depot: um pokémon por regra a cada ciclo, só do depot, nunca shiny, inicial, da coleção, com apelido, refino, TM ou item; a estadia (taxa diária do jogo) sai do gold. Renovar estende o anúncio que vence em menos de 1 hora pelos mesmos dias. Item anunciado não vence no jogo, então não precisa renovar. Leilão: só avisa no celular (lote com nome da lista e lance até o limite, uma vez por lote, olhando a cada 10 minutos); o lance é seu, no jogo. O Mercado é lido a cada 3 minutos.</p>
         <h3>Diário</h3>
         <ol id="mkDiario"></ol>
       </div>

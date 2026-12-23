@@ -343,6 +343,7 @@ ipcMain.handle('pvp-ler', (_, n) => auto.pvpLer(Number(n)));
 ipcMain.handle('pvp-testar', () => auto.pvpTestar());
 ipcMain.handle('pvp-parar', () => auto.pvpParar());
 ipcMain.handle('pvp-usar', (_, slot) => auto.pvpUsar(Number(slot)));
+ipcMain.handle('pvp-trocar', (_, v) => auto.pvpTrocar(v === true));
 
 app.on('second-instance', () => { win.show(); win.focus(); });
 app.on('before-quit', () => { saindo = true; loginsAbertos.forEach(p => p.kill()); });
