@@ -387,15 +387,23 @@ function pintarAuto(s) {
     l.b.ariaLabel = `${l.b.textContent}: conta ${a.n}`;
   }
   contas.forEach(pintarSemTela);
+  pintarPvp();
   for (const tr of $('#mkRegras').children) {
-    const id = JSON.parse(tr.dataset.item), p = auto.precos[id] ?? {};
-    const conta = Number(tr.querySelector('[data-k=conta]').value);
+    const id = JSON.parse(tr.dataset.item), g = lerLinha(tr), p = auto.precos[`${id}:${g.moeda}`] ?? {}, conta = g.conta;
     tr.querySelector('.bolsa').textContent = fmt(auto.contas.find(a => a.n === conta)?.qtd?.[id]);
     tr.querySelector('.menor').textContent = fmt(p.menor);
     tr.querySelector('.media').textContent = p.media ? `${fmt(Math.round(p.media))} (${fmt(p.unidades)} vendidos)` : '—';
     const est = tr.querySelector('.est');
     est.textContent = p.estimativa ? `${p.estimativa.rotulo} (${Math.round(p.estimativa.r * 100)}%)` : '—';
     est.dataset.r = !p.estimativa ? '' : p.estimativa.r <= 0.85 ? 'bom' : p.estimativa.r > 1.1 ? 'caro' : 'normal';
+    tr.querySelector('.faixas').textContent = textoFaixas(p.faixas);
+  }
+  // mesmas chaves de automacao.js: o retrato de preço é de cada regra (vendas do que ela compraria ou venderia)
+  for (const [corpo, compra] of [['#pkCompra', true], ['#pkVenda', false]]) for (const tr of $(corpo).children) {
+    const r = lerLinha(tr), especie = r.especie.trim().toLowerCase();
+    const chave = [compra ? 'c' : 'v', especie, r.moeda, ...(compra ? [r.nivelMin, r.notaMin, r.shiny] : [r.nivelMax, r.notaMax])].join(':');
+    tr.querySelector('.faixas').textContent = textoFaixas(auto.pokemon?.faixas[chave]);
+    if (compra) tr.querySelector('.comprados').textContent = fmt(auto.pokemon?.comprados[`${r.conta}:${especie}:${r.moeda}`] ?? 0);
   }
   const chave = auto.diario.length + (auto.diario[0]?.em ?? '');
   if (chave === ultimoDiario) return;
@@ -407,41 +415,127 @@ function pintarAuto(s) {
   }));
 }
 farm.onAuto(pintarAuto);
+
+// ---------- PvP: formações no Treino do jogo (a lógica fica em automacao.js) ----------
+for (const n of [1, 2, 3, 4]) $('#pvpConta').add(new Option(`Conta ${n}`, n));
+const relogio = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+const td = (texto, titulo, tag = 'td') => {
+  const c = document.createElement(tag);
+  c.textContent = texto; // nicks e nomes vêm do jogo: só textContent
+  if (titulo) c.title = titulo;
+  return c;
+};
+let tabelaPvp = '';
+function pintarPvp() {
+  const p = auto.pvp;
+  if (!p) return;
+  for (const a of auto.contas) $('#pvpConta').options[a.n - 1].text = `Conta ${a.n}${a.nick ? ` · ${a.nick}` : ''}`;
+  if (p.n && document.activeElement !== $('#pvpConta')) $('#pvpConta').value = p.n;
+  $('#pvpTestar').textContent = p.rodando ? 'Parar teste' : 'Testar formações';
+  $('#pvpLer').disabled = p.rodando;
+  const meta = p.posicao == null ? '' : p.posicao <= 1000 ? ' · dentro do top 1000' : ` · faltam ${fmt(p.posicao - 1000)} posições para o top 1000`;
+  $('#pvpRank').textContent = p.n && p.pontos != null
+    ? `Conta ${p.n}: ${fmt(p.pontos)} pontos${p.posicao != null ? ` · posição ${fmt(p.posicao)}` : ''}${p.vitorias != null ? ` · ${fmt(p.vitorias)}V ${fmt(p.derrotas)}D` : ''}${meta}` : '';
+  pintarMsgPvp();
+  const chave = JSON.stringify([p.oponentes, p.linhas, p.rodando]);
+  if (chave === tabelaPvp) return; // o estado chega várias vezes por segundo: recriar os botões perderia cliques
+  tabelaPvp = chave;
+  $('#pvpCab').replaceChildren(td('Formação', '', 'th'), td('Ranqueado', 'vitórias e derrotas de verdade com esta formação', 'th'),
+    ...p.oponentes.map(o => td(o.nick, `${o.nomes.join(', ')}${o.pontos != null ? ` · ${fmt(o.pontos)} pontos` : ''}`, 'th')), td('Treino', '', 'th'), td('', '', 'th'));
+  $('#pvpLinhas').replaceChildren(...p.linhas.map((l, i) => {
+    const tr = document.createElement('tr');
+    tr.append(td(`${i === 0 && l.lutas ? '★ ' : ''}${l.nome}`), td(l.real && l.real.v + l.real.d ? `${Math.round(100 * l.real.v / (l.real.v + l.real.d))}% (${fmt(l.real.v)}V ${fmt(l.real.d)}D)` : '—'));
+    if (l.resultados.erro) {
+      const c = td(`não entrou no Treino: ${l.resultados.erro}`);
+      c.colSpan = p.oponentes.length;
+      tr.append(c);
+    } else tr.append(...p.oponentes.map(o => td({ true: '✔', false: '✘' }[l.resultados[o.nick]] ?? '·', `${l.nome} × ${o.nick}`)));
+    tr.append(td(l.lutas ? `${l.vitorias}/${l.lutas} (${Math.round(100 * l.vitorias / l.lutas)}%)` : '—'));
+    const acao = tr.appendChild(document.createElement('td'));
+    if (!l.emUso) {
+      const b = acao.appendChild(document.createElement('button'));
+      b.type = 'button';
+      b.textContent = 'Usar no ranqueado';
+      b.ariaLabel = `Usar ${l.nome} no ranqueado`;
+      b.disabled = p.rodando;
+      b.onclick = () => { b.disabled = true; farm.pvpUsar(l.slot); }; // a resposta chega como mensagem do painel
+    } else acao.textContent = 'em uso';
+    return tr;
+  }));
+}
+function pintarMsgPvp() {
+  const p = auto.pvp;
+  if (!p?.rodando) return void ($('#pvpMsg').textContent = p?.msg ?? '');
+  const falta = p.proximaEm - Date.now();
+  $('#pvpMsg').textContent = `Luta ${Math.min(p.feitas + 1, p.total)} de ${p.total}${falta > 1000 ? ` · próxima em ${relogio(falta)}` : ` · ${p.msg}`}`;
+}
+setInterval(() => auto.pvp?.rodando && pintarMsgPvp(), 1000);
+// as respostas chegam como mensagem do painel (auto.pvp.msg), que a atualização seguinte não apaga
+$('#pvpLer').onclick = async () => {
+  $('#pvpLer').disabled = true;
+  await farm.pvpLer(Number($('#pvpConta').value));
+  $('#pvpLer').disabled = false;
+};
+$('#pvpTestar').onclick = () => (auto.pvp?.rodando ? farm.pvpParar() : farm.pvpTestar());
 farm.onSemTela(lista => { cfg.semTela = lista; contas.forEach(montarConta); contas.forEach(aplicarLeve); atualizarResumo(); });
 
-function linhaRegra(g) {
+const CONTAS_OP = [1, 2, 3, 4].map(n => [n, `Conta ${n}`]);
+const MOEDAS_OP = [['gold', 'gold'], ['orb', 'gemas']];
+const textoFaixas = f => (f ? `${fmt(f.rapido)} / ${fmt(f.justo)} / ${fmt(f.alto)} (${fmt(f.vendas)} vendas)` : '—');
+// uma linha editável: [chave, rótulo, tipo] vira campo com data-k (tipo: number, checkbox, text ou lista de [valor, texto])
+function linhaEditavel(g, nome, campos, infos) {
   const tr = document.createElement('tr');
-  tr.dataset.item = JSON.stringify(g.itemId);
-  tr.dataset.nome = g.nome;
   const cel = el => { const td = document.createElement('td'); td.append(el); tr.append(td); return el; };
-  const campo = (k, rotulo, tipo = 'number') => {
-    const i = document.createElement('input');
-    i.type = tipo;
+  for (const [k, rotulo, tipo = 'number'] of campos) {
+    let i;
+    if (Array.isArray(tipo)) {
+      i = document.createElement('select');
+      for (const [v, t] of tipo) i.add(new Option(t, v, false, String(g[k]) === String(v)));
+      if (typeof tipo[0][0] === 'string') i.dataset.texto = '1';
+    } else {
+      i = document.createElement('input');
+      i.type = tipo;
+      if (tipo === 'checkbox') i.checked = !!g[k]; else i.value = g[k] ?? '';
+      if (tipo === 'number') i.min = k === 'ajuste' ? '-50' : '0';
+      if (tipo === 'text') i.dataset.texto = '1';
+    }
     i.dataset.k = k;
-    i.ariaLabel = `${rotulo}: ${g.nome}`;
-    if (tipo === 'checkbox') i.checked = g[k]; else { i.value = g[k]; i.min = k === 'ajuste' ? '-50' : '0'; }
-    return cel(i);
-  };
-  cel(document.createElement('span')).textContent = g.nome; // nome vem do jogo: só textContent
-  const conta = cel(document.createElement('select'));
-  conta.dataset.k = 'conta';
-  conta.ariaLabel = `Conta que negocia ${g.nome}`;
-  for (const n of [1, 2, 3, 4]) conta.add(new Option(`Conta ${n}`, n, false, g.conta === n));
-  campo('comprar', 'Comprar', 'checkbox'); campo('ate', 'Comprar até ter'); campo('precoMax', 'Preço máximo');
-  campo('vender', 'Vender', 'checkbox'); campo('guardar', 'Guardar'); campo('piso', 'Piso'); campo('ajuste', 'Ajuste %');
-  for (const k of ['bolsa', 'menor', 'media', 'est']) cel(document.createElement('span')).className = k;
+    i.ariaLabel = `${rotulo}: ${nome}`;
+    cel(i);
+  }
+  for (const k of infos) cel(document.createElement('span')).className = k;
   const rm = cel(document.createElement('button'));
   rm.type = 'button';
   rm.textContent = 'Excluir';
-  rm.ariaLabel = `Excluir ${g.nome} do Mercado`;
+  rm.ariaLabel = `Excluir ${nome} do Mercado`;
   rm.onclick = () => { tr.remove(); $('#mkMsg').textContent = 'Removido. Salve o Mercado para valer.'; };
   return tr;
 }
-const lerRegras = () => [...$('#mkRegras').children].map(tr => {
-  const g = { itemId: JSON.parse(tr.dataset.item), nome: tr.dataset.nome };
-  for (const el of tr.querySelectorAll('[data-k]')) g[el.dataset.k] = el.type === 'checkbox' ? el.checked : Number(el.value);
+function lerLinha(tr) {
+  const g = {};
+  for (const el of tr.querySelectorAll('[data-k]')) g[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.dataset.texto ? el.value : Number(el.value);
   return g;
-});
+}
+function linhaRegra(g) {
+  const tr = linhaEditavel(g, g.nome, [['conta', 'Conta que negocia', CONTAS_OP], ['moeda', 'Moeda', MOEDAS_OP],
+    ['comprar', 'Comprar', 'checkbox'], ['ate', 'Comprar até ter'], ['precoMax', 'Preço máximo'],
+    ['comprarAte', 'Teto de compra', [['fixo', 'preço máx.'], ['rapido', 'rápido'], ['justo', 'justo']]],
+    ['vender', 'Vender', 'checkbox'], ['guardar', 'Guardar'], ['piso', 'Piso'],
+    ['venderPor', 'Vender por', [['media', 'média 7 dias'], ['rapido', 'rápido'], ['justo', 'justo'], ['alto', 'alto']]],
+    ['ajuste', 'Ajuste %'], ['baixar', 'Baixar anúncio parado', 'checkbox']], ['bolsa', 'menor', 'media', 'faixas', 'est']);
+  tr.prepend(td(g.nome)); // nome vem do jogo: só textContent
+  tr.dataset.item = JSON.stringify(g.itemId);
+  tr.dataset.nome = g.nome;
+  return tr;
+}
+const SHINY_OP = [['tanto', 'tanto faz'], ['sim', 'só shiny'], ['nao', 'sem shiny']];
+const linhaCompraPk = r => linhaEditavel(r, r.especie || 'nova compra', [['especie', 'Espécie', 'text'], ['conta', 'Conta que compra', CONTAS_OP],
+  ['moeda', 'Moeda', MOEDAS_OP], ['nivelMin', 'Nível mínimo'], ['notaMin', 'Nota mínima'], ['shiny', 'Shiny', SHINY_OP],
+  ['precoMax', 'Preço máximo'], ['quantos', 'Quantos comprar']], ['comprados', 'faixas']);
+const linhaVendaPk = r => linhaEditavel(r, r.especie || 'nova venda', [['especie', 'Espécie', 'text'], ['conta', 'Conta que vende', CONTAS_OP],
+  ['moeda', 'Moeda', MOEDAS_OP], ['nivelMax', 'Nível máximo'], ['notaMax', 'Nota máxima'], ['preco', 'Preço'], ['dias', 'Dias anunciado'],
+  ['renovar', 'Renovar', 'checkbox']], ['faixas']);
+const lerRegras = () => [...$('#mkRegras').children].map(tr => ({ itemId: JSON.parse(tr.dataset.item), nome: tr.dataset.nome, ...lerLinha(tr) }));
 const lerAvisos = () => ({
   ligado: $('#avLigado').checked, topico: cfg.avisos.topico, servidor: $('#avServidor').value.trim(),
   shiny: $('#avShiny').checked, colecao: $('#avColecao').checked, mercado: $('#avMercado').checked, contas: $('#avContas').checked,
@@ -458,7 +552,13 @@ function montarAuto() {
   $('#mkLigado').checked = M.ligado;
   $('#mkSimular').checked = M.simular;
   $('#mkReserva').value = M.reservaGold;
+  $('#mkReservaOrb').value = M.reservaOrb;
   $('#mkRegras').replaceChildren(...M.regras.map(linhaRegra));
+  $('#pkCompra').replaceChildren(...M.pokemon.comprar.map(linhaCompraPk));
+  $('#pkVenda').replaceChildren(...M.pokemon.vender.map(linhaVendaPk));
+  $('#lnLigado').checked = M.leilao.ligado;
+  $('#lnLance').value = M.leilao.lanceMax;
+  $('#lnNomes').value = M.leilao.nomes.join('\n');
   pintarAuto();
 }
 $('#avTopico').onfocus = e => e.target.select();
@@ -488,15 +588,28 @@ $('#mkAdd').onclick = () => {
     $('#mkMsg').textContent = catalogo.length ? 'Escolha um item da lista.' : 'A lista de itens aparece quando alguma conta estiver conectada.';
     return;
   }
-  $('#mkRegras').append(linhaRegra({ itemId: it.id, nome: it.nome, conta: 1, comprar: false, ate: 0, precoMax: 0, vender: false, guardar: 0, piso: 0, ajuste: 0 }));
+  $('#mkRegras').append(linhaRegra({ itemId: it.id, nome: it.nome, conta: 1, moeda: 'gold', comprar: false, ate: 0, precoMax: 0, comprarAte: 'fixo',
+    vender: false, guardar: 0, piso: 0, venderPor: 'media', ajuste: 0, baixar: false }));
   $('#mkItem').value = '';
   $('#mkMsg').textContent = 'Item adicionado. Ajuste os campos e salve o Mercado.';
+};
+$('#pkAddCompra').onclick = () => {
+  $('#pkCompra').append(linhaCompraPk({ especie: '', conta: 1, moeda: 'gold', nivelMin: 0, notaMin: 0, shiny: 'tanto', precoMax: 0, quantos: 1 }));
+  $('#mkMsg').textContent = 'Escreva a espécie como o jogo mostra, ajuste os campos e salve o Mercado.';
+};
+$('#pkAddVenda').onclick = () => {
+  $('#pkVenda').append(linhaVendaPk({ especie: '', conta: 1, moeda: 'gold', nivelMax: 100, notaMax: 5, preco: 0, dias: 1, renovar: false }));
+  $('#mkMsg').textContent = 'Escreva a espécie como o jogo mostra, ajuste os campos e salve o Mercado.';
 };
 $('#mkSalvar').onclick = async () => {
   const regras = lerRegras(), ligado = $('#mkLigado').checked, simular = $('#mkSimular').checked;
   if (ligado && !simular && !(cfg.mercado.ligado && !cfg.mercado.simular)
-    && !confirm('A automação vai comprar e vender de verdade com o gold das contas. Continuar?')) return;
-  await salvar({ mercado: { ligado, simular, reservaGold: Number($('#mkReserva').value), regras } });
+    && !confirm('A automação vai comprar e vender de verdade com o gold e as gemas das contas. Continuar?')) return;
+  await salvar({ mercado: {
+    ligado, simular, reservaGold: Number($('#mkReserva').value), reservaOrb: Number($('#mkReservaOrb').value), regras,
+    pokemon: { comprar: [...$('#pkCompra').children].map(lerLinha), vender: [...$('#pkVenda').children].map(lerLinha) },
+    leilao: { ligado: $('#lnLigado').checked, lanceMax: Number($('#lnLance').value), nomes: $('#lnNomes').value },
+  } });
   montarAuto();
   const cortadas = regras.filter(g => g.comprar).length - cfg.mercado.regras.filter(g => g.comprar).length;
   $('#mkMsg').textContent = cortadas > 0 ? 'Salvo. Cada item compra por uma conta só: a compra repetida virou só venda.' : 'Salvo.';

@@ -84,6 +84,9 @@
   .tabela th, .tabela td { padding: 4px 6px; text-align: left; white-space: nowrap; border-bottom: 1px solid #262a33; }
   .tabela th { color: #a3a8b8; font-weight: 500; }
   .tabela input[type=number] { width: 86px; padding: 4px; }
+  .tabela input[type=text] { width: 120px; padding: 4px; }
+  .tabela select { padding: 4px; }
+  .tabela caption { text-align: left; color: #a3a8b8; padding: 6px 0 2px; }
   .est[data-r=bom] { color: #86efac; }
   .est[data-r=caro] { color: #fca5a5; }
 </style>
@@ -159,24 +162,66 @@
         <p class="dica" id="avMsg" role="status"></p>
       </div>
       <div class="bloco largo">
+        <h2>PvP: teste de formações</h2>
+        <span class="linha">
+          <select id="pvpConta" aria-label="Conta do PvP"></select>
+          <button type="button" id="pvpLer">Ler PvP</button>
+          <button type="button" id="pvpTestar">Testar formações</button>
+        </span>
+        <p id="pvpRank" role="status"></p>
+        <p class="dica" id="pvpMsg" role="status"></p>
+        <div class="tabela"><table>
+          <thead><tr id="pvpCab"></tr></thead>
+          <tbody id="pvpLinhas"></tbody>
+        </table></div>
+        <p class="dica">Ler PvP pega as formações salvas no jogo e o time de agora dos últimos 8 adversários do ranqueado, que é a faixa de pontos em que a conta joga. Testar coloca cada formação contra cada adversário no Treino do próprio jogo: quem calcula a luta é o servidor, e o Treino não mexe em HP, XP nem na posição do ranking. As lutas vão uma por vez, no intervalo que o Treino pede (hoje, cerca de 5 minutos: 8 adversários dão uns 40 minutos por formação). As cópias dos adversários vão sem refino e sem bônus de ginásio. Na conta com tela, o jogo mostra o replay de cada luta. Sem formações salvas, só o time de agora é testado: para comparar ideias, salve-as como formações no jogo e leia de novo. Com VIP, a fila automática do jogo joga as partidas com a formação que estiver em uso.</p>
+      </div>
+      <div class="bloco largo">
         <h2>Mercado</h2>
         <span class="linha">
           <label class="check"><input type="checkbox" id="mkLigado"> Automação ligada</label>
           <label class="check"><input type="checkbox" id="mkSimular"> Só simular (anota o que faria, sem comprar nem vender)</label>
           <label class="check">Reserva de gold <input type="number" id="mkReserva" min="0"></label>
+          <label class="check">Reserva de gemas <input type="number" id="mkReservaOrb" min="0"></label>
         </span>
         <div class="tabela"><table>
-          <thead><tr><th>Item</th><th>Conta</th><th>Comprar</th><th>até ter</th><th>preço máx.</th><th>Vender</th><th>guardar</th><th>piso</th><th>ajuste %</th><th>na bolsa</th><th>menor agora</th><th>média 7 dias</th><th>estimativa</th><th></th></tr></thead>
+          <thead><tr><th>Item</th><th>Conta</th><th>Moeda</th><th>Comprar</th><th>até ter</th><th>preço máx.</th><th>teto</th><th>Vender</th><th>guardar</th><th>piso</th><th>vender por</th><th>ajuste %</th><th>baixar</th><th>na bolsa</th><th>menor agora</th><th>média 7 dias</th><th title="preços até os quais saíram 1/4, 1/2 e 3/4 das unidades vendidas na semana">vendas reais: rápido / justo / alto</th><th>estimativa</th><th></th></tr></thead>
           <tbody id="mkRegras"></tbody>
         </table></div>
         <span class="linha">
           <input id="mkItem" list="mkCatalogo" placeholder="nome do item" autocomplete="off" aria-label="Item para adicionar ao Mercado"><datalist id="mkCatalogo"></datalist>
           <button type="button" id="mkAdd">Adicionar item</button>
+        </span>
+        <h3>Pokémon</h3>
+        <div class="tabela"><table>
+          <caption>Comprar</caption>
+          <thead><tr><th>Espécie</th><th>Conta</th><th>Moeda</th><th>nível mín.</th><th>nota mín.</th><th>shiny</th><th>preço máx.</th><th>quantos</th><th>comprados</th><th title="só vendas da semana de pokémon que esta regra compraria">vendas reais: rápido / justo / alto</th><th></th></tr></thead>
+          <tbody id="pkCompra"></tbody>
+        </table></div>
+        <div class="tabela"><table>
+          <caption>Vender do depot</caption>
+          <thead><tr><th>Espécie</th><th>Conta</th><th>Moeda</th><th>nível máx.</th><th>nota máx.</th><th>preço</th><th>dias</th><th>renovar</th><th title="só vendas da semana de pokémon sem shiny até o nível e a nota desta regra">vendas reais: rápido / justo / alto</th><th></th></tr></thead>
+          <tbody id="pkVenda"></tbody>
+        </table></div>
+        <span class="linha">
+          <button type="button" id="pkAddCompra">Adicionar compra de pokémon</button>
+          <button type="button" id="pkAddVenda">Adicionar venda de pokémon</button>
+        </span>
+        <h3>Leilão</h3>
+        <span class="linha">
+          <label class="check"><input type="checkbox" id="lnLigado"> Avisar no celular</label>
+          <label class="check">Lance até (gemas, 0 = qualquer) <input type="number" id="lnLance" min="0"></label>
+        </span>
+        <label>Nomes que avisam (um por linha; parte do nome basta)
+          <textarea id="lnNomes" rows="2" placeholder="Dragonite"></textarea>
+        </label>
+        <span class="linha">
           <button type="button" id="mkSalvar">Salvar Mercado</button>
           <button type="button" id="mkLer">Ler preços agora</button>
         </span>
         <p class="dica" id="mkMsg" role="status"></p>
-        <p class="dica">Compra: quando a conta tem menos que "até ter" e há anúncio no preço máximo ou abaixo, compra o que falta sem tocar na reserva. Cada item compra por uma conta só, para as contas não disputarem o mesmo anúncio. Venda: o que passa de "guardar" é anunciado pela média de venda dos últimos 7 dias do próprio jogo, mais o ajuste, nunca abaixo do piso. Estimativa: menor preço de agora contra a média da semana (até 85% é bom momento; acima de 110%, caro). Os preços são lidos a cada 3 minutos.</p>
+        <p class="dica">Compra de item: quando a conta tem menos que "até ter" e há anúncio no teto ou abaixo, compra o que falta sem tocar na reserva. O teto é o preço máximo, ou o preço rápido ou justo das vendas reais da semana, nunca acima do preço máximo. Cada item compra por uma conta só em cada moeda, para as contas não disputarem o mesmo anúncio. Venda de item: o que passa de "guardar" é anunciado pela média de 7 dias do jogo ou pelo preço rápido, justo ou alto das vendas reais, mais o ajuste, nunca abaixo do piso. Baixar: anúncio parado há 6 horas com alguém mais barato desce para 1 abaixo do menor, nunca abaixo do piso. Vendas reais: o histórico de vendas de todo o Mercado na última semana, relido a cada 30 minutos; com menos de 5 vendas fica em branco. Estimativa: menor preço de agora contra a média da semana (até 85% é bom momento; acima de 110%, caro).</p>
+        <p class="dica">Pokémon, compra: o anúncio mais barato da espécie com nível, nota e shiny da regra, até o preço máximo, um por ciclo, até "quantos" (a contagem fica guardada: para comprar mais, aumente "quantos"). Venda do depot: um pokémon por regra a cada ciclo, só do depot, nunca shiny, inicial, da coleção, com apelido, refino, TM ou item; a estadia (taxa diária do jogo) sai do gold. Renovar estende o anúncio que vence em menos de 1 hora pelos mesmos dias. Item anunciado não vence no jogo, então não precisa renovar. Leilão: só avisa no celular (lote com nome da lista e lance até o limite, uma vez por lote, olhando a cada 10 minutos); o lance é seu, no jogo. O Mercado é lido a cada 3 minutos.</p>
         <h3>Diário</h3>
         <ol id="mkDiario"></ol>
       </div>

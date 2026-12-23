@@ -13,8 +13,8 @@ if (volta) {
 const enviar = contextBridge.executeInMainWorld({
   args: [raw => ipcRenderer.send('ponte', raw)],
   func: paraApp => {
-    // só o que avisos e Mercado usam; o resto (campo, chat, ranking…) nem sai da página
-    const TIPOS = new Set(['welcome', 'estado', 'batalha', 'market', 'erro', 'captcha.pedir', 'captcha.ok']);
+    // só o que avisos, Mercado e PvP usam; o resto (campo, chat, ranking…) nem sai da página
+    const TIPOS = new Set(['welcome', 'estado', 'batalha', 'market', 'erro', 'captcha.pedir', 'captcha.ok', 'pvp', 'treino']);
     const send = WebSocket.prototype.send;
     let ws = null;
     // o jogo manda o "hello" assim que conecta e um ping a cada 25 s: o primeiro envio revela o socket

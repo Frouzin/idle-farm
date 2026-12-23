@@ -16,6 +16,10 @@ contextBridge.exposeInMainWorld('farm', {
   catalogo: () => ipcRenderer.invoke('catalogo'),
   testarAvisos: () => ipcRenderer.invoke('avisos-testar'),
   lerMercado: () => ipcRenderer.invoke('mercado-ler'),
+  pvpLer: n => ipcRenderer.invoke('pvp-ler', n),
+  pvpTestar: () => ipcRenderer.invoke('pvp-testar'),
+  pvpParar: () => ipcRenderer.invoke('pvp-parar'),
+  pvpUsar: slot => ipcRenderer.invoke('pvp-usar', slot),
   onAuto: cb => ipcRenderer.on('auto', (_, s) => cb(s)),
   onSemTela: cb => ipcRenderer.on('sem-tela', (_, l) => cb(l)),
 });

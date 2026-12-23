@@ -339,6 +339,10 @@ ipcMain.handle('auto-estado', () => auto.estado());
 ipcMain.handle('catalogo', () => auto.catalogo());
 ipcMain.handle('avisos-testar', () => auto.testarAvisos());
 ipcMain.handle('mercado-ler', () => auto.lerMercadoAgora());
+ipcMain.handle('pvp-ler', (_, n) => auto.pvpLer(Number(n)));
+ipcMain.handle('pvp-testar', () => auto.pvpTestar());
+ipcMain.handle('pvp-parar', () => auto.pvpParar());
+ipcMain.handle('pvp-usar', (_, slot) => auto.pvpUsar(Number(slot)));
 
 app.on('second-instance', () => { win.show(); win.focus(); });
 app.on('before-quit', () => { saindo = true; loginsAbertos.forEach(p => p.kill()); });
