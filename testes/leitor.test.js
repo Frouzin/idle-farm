@@ -17,6 +17,26 @@ test('nada do app manda mensagem, clique ou tecla para o jogo', () => {
   assert.equal(ponte.match(/send\.call\(/g).length, 1); // só repassa o que a própria página mandou
 });
 
+test('convite: só na primeira página de uma conta sem login e sem outro convite', () => {
+  const codigo = fs.readFileSync(path.join(__dirname, '..', 'ponte-preload.js'), 'utf8');
+  const abrir = ({ guardado = {}, url = 'https://pokeidle.io/app', paginas = 1, resposta = { volta: null, convite: 'LINK' } } = {}) => {
+    let foi = null;
+    const electron = { ipcRenderer: { sendSync: () => resposta }, contextBridge: { executeInMainWorld() {} } };
+    const { origin, pathname, search } = new URL(url);
+    new Function('require', 'location', 'history', 'localStorage', codigo)(() => electron,
+      { origin, pathname, search, replace: u => { foi = u; } }, { length: paginas },
+      { getItem: k => guardado[k] ?? null, setItem: (k, v) => { guardado[k] = v; } });
+    return foi;
+  };
+  assert.equal(abrir(), 'LINK');
+  assert.equal(abrir({ url: 'https://pokeidle.io/app?ref=YSKGLR5' }), null); // não entra em laço
+  assert.equal(abrir({ guardado: { sessao: '{}' } }), null);
+  assert.equal(abrir({ guardado: { pokeidle_ref: 'outra-pessoa' } }), null);
+  assert.equal(abrir({ paginas: 3 }), null); // volta do login com Discord
+  assert.equal(abrir({ resposta: { volta: ['{}', 'disp'], convite: 'LINK' } }), null); // sessão guardada pela 1.8.0
+  assert.equal(abrir({ url: 'https://discord.com/app', resposta: {} }), null); // outro site: o app não responde
+});
+
 test('avisos: tópico aleatório, servidor só https ou localhost', () => {
   const a = limparAvisos({ servidor: 'http://evil.example' });
   assert.match(a.topico, /^idlefarm-[\w-]{12}$/);

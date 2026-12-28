@@ -3,11 +3,15 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 // conta que estava sem tela na 1.8.0: a sessão (com o token que o servidor renovou) volta antes de o jogo abrir
-const volta = ipcRenderer.sendSync('ponte-sessao', location.origin);
+const { volta, convite } = ipcRenderer.sendSync('ponte-sessao', location.origin);
 if (volta) {
   localStorage.setItem('sessao', volta[0]);
   if (volta[1]) localStorage.setItem('id-dispositivo', volta[1]);
 }
+// conta sem login e sem convite abre pelo link do app. Só na primeira página da aba (history): recarregar na volta do
+// login com Discord perderia a sessão que o jogo acabou de entregar
+if (convite && history.length === 1 && location.pathname === '/app' && !location.search
+  && !localStorage.getItem('sessao') && !localStorage.getItem('pokeidle_ref')) location.replace(convite);
 
 contextBridge.executeInMainWorld({
   args: [raw => ipcRenderer.send('ponte', raw)],

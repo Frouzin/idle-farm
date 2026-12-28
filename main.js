@@ -18,6 +18,8 @@ app.userAgentFallback = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/5
 // IDLEFARM_JOGO: só para testes, aponta as contas para um servidor do jogo de mentira nesta máquina
 const JOGO = /^http:\/\/(127\.0\.0\.1|localhost):\d+\/app$/.test(process.env.IDLEFARM_JOGO ?? '') ? process.env.IDLEFARM_JOGO : 'https://pokeidle.io/app';
 const ORIGEM_JOGO = new URL(JOGO).origin;
+// conta sem login abre pelo convite de quem fez o app; o jogo guarda o código e só usa quando uma conta é criada
+const CONVITE = `${JOGO}?ref=YSKGLR5`;
 const ICONE = path.join(__dirname, 'icon.png');
 const CFG = path.join(app.getPath('userData'), 'config.json');
 const cfg = { canais: [], leve: false, zoom: {}, semGpu: true, extensoes: [], avisos: {} };
@@ -202,7 +204,7 @@ async function entrarComGoogle(n) {
   const portaArq = path.join(perfil, 'DevToolsActivePort'); // o Chrome escreve aqui a porta que escolheu
   fs.rmSync(portaArq, { force: true });
   const p = spawn(NAVEGADOR, [
-    `--user-data-dir=${perfil}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', `--app=${JOGO}`,
+    `--user-data-dir=${perfil}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', `--app=${CONVITE}`,
   ], { stdio: 'ignore' });
   loginsAbertos.add(p);
   try {
@@ -329,7 +331,7 @@ ipcMain.on('ponte', (e, raw) => {
 });
 ipcMain.on('ponte-sessao', (e, origem) => {
   const n = contaDe(e.sender);
-  e.returnValue = n && origem === ORIGEM_JOGO && leitor ? leitor.entregarSessao(n) : null;
+  e.returnValue = n && origem === ORIGEM_JOGO && leitor ? { volta: leitor.entregarSessao(n), convite: CONVITE } : {};
 });
 ipcMain.handle('leitor-estado', () => leitor.estado());
 ipcMain.handle('avisos-testar', () => leitor.testarAvisos());
