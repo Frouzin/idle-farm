@@ -1,7 +1,7 @@
 {
   "name": "idle-farm",
   "productName": "Idle Farm",
-  "version": "1.6.1",
+  "version": "2.0.0",
   "private": true,
   "description": "4 contas do PokeIdle numa janela, com modo leve e multi cam da Twitch",
   "main": "main.js",
@@ -14,7 +14,10 @@
     "appId": "com.idlefarm.app",
     "files": [
       "main.js",
-      "automacao.js",
+      "leitor.js",
+      "simulador.js",
+      "simulador-worker.js",
+      "simulador/**",
       "preload.js",
       "ponte-preload.js",
       "renderer.js",

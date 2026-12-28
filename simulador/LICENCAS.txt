@@ -1,0 +1,76 @@
+Os arquivos .js desta pasta vêm, sem alteração, de https://github.com/robertcristianoo/multi-pokeidle-io
+(commit bfd593a12beaf1060a6ad42d5894fd0238c70e56), que os distribui sob a licença MIT. O simulador de lá foi escrito por briaoAle;
+units.js é de Robert Cristiano. A conta doTracker de ../simulador.js segue src/simulator/tracker.js do mesmo projeto.
+
+================ multi-pokeidle-io
+MIT License
+
+Copyright (c) 2026 Robert Cristiano
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+================ THIRD-PARTY-NOTICES.md do multi-pokeidle-io
+# Third-party notices
+
+This project includes, or was shaped by, the work of the people and projects below. Each entry says what it is, where it
+comes from, under which terms it is used, and carries the notice those terms ask for. This file travels with the code: it is
+part of the app and it is published next to the web page of the simulator (`THIRD-PARTY-NOTICES.txt`).
+
+## briaoAle: PvP simulator code (`src/simulator/web/`)
+
+The PvP simulator (battle engine, board, species catalog, opponent data and interface) was written by **briaoAle** and is
+used under the MIT License. Source: <https://github.com/briaoAle/tools>, taken from the commit `6aa8ceb` of 17 December
+2026, which precedes `27ebfd2` ("Simulador sai do site"). It is kept as published, apart from removing the site navigation
+and the changelog and donation scripts of the original website. The MIT License text of that code follows:
+
+```
+MIT License
+
+Copyright (c) 2026 briaoAle
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Renat3x: Pokemulti
+
+The PvP tool of **Renat3x**, [Pokemulti](https://github.com/Renat3x/Pokemulti), informed the design of this simulator (what to
+read from a player's profile, and how to present it). It is used with the author's permission. No source code of Pokemulti
+is included in this project; its own license (AGPL-3.0) applies to that code and to nothing here. If code of it is ever
+brought in, this entry must be updated with the notice its license requires.
+
+## Sprites and game data
+
+The Pokémon sprites that the page loads come from [PokeAPI/sprites](https://github.com/PokeAPI/sprites). This is an
+independent project with no relation to the creators of PokeIdle.

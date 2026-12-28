@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' https://pokeidle.io">
 <title>Idle Farm</title>
 <style>
   * { box-sizing: border-box; }
@@ -65,30 +65,58 @@
   .aviso { display: none; position: absolute; inset: 34px 0 0; align-items: center; justify-content: center; padding: 24px; text-align: center; color: #8b90a0; }
   section.leve .aviso { display: flex; }
   section.leve webview { visibility: hidden; }
-  section.semtela .aviso { display: flex; }
-  .barra .semtela[aria-pressed=true] { background: #1e3a5f; border-color: #3b82f6; }
-  #auto { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); align-content: start; overflow-y: auto; }
+  #avisos { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); align-content: start; overflow-y: auto; }
   .bloco { display: grid; gap: 8px; align-content: start; min-width: 0; padding: 12px; background: #171a21; border: 1px solid #262a33; border-radius: 8px; }
   .bloco.largo { grid-column: 1 / -1; }
+  .bloco ul.regras { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
   .bloco h2 { margin: 0; font-size: 14px; }
-  .bloco h3 { margin: 4px 0 0; font-size: 13px; color: #a3a8b8; }
   .bloco .linha { flex-wrap: wrap; align-items: center; }
   .bloco [role=status]:empty { display: none; }
   .grade-checks { display: flex; flex-wrap: wrap; gap: 4px 14px; }
-  #autoContas, #mkDiario { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-  #autoContas li { display: flex; align-items: center; gap: 8px; }
-  #autoContas li span { flex: 1; }
-  #mkDiario { max-height: 260px; overflow-y: auto; color: #a3a8b8; }
+  #avisosContas, #diario { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  #diario { max-height: 260px; overflow-y: auto; color: #a3a8b8; }
   .tabela { overflow-x: auto; }
   .tabela table { border-collapse: collapse; width: 100%; }
   .tabela th, .tabela td { padding: 4px 6px; text-align: left; white-space: nowrap; border-bottom: 1px solid #262a33; }
   .tabela th { color: #a3a8b8; font-weight: 500; }
-  .tabela input[type=number] { width: 86px; padding: 4px; }
-  .tabela input[type=text] { width: 120px; padding: 4px; }
-  .tabela select { padding: 4px; }
   .tabela caption { text-align: left; color: #a3a8b8; padding: 6px 0 2px; }
-  .est[data-r=bom] { color: #86efac; }
-  .est[data-r=caro] { color: #fca5a5; }
+  .item { display: inline-flex; align-items: center; gap: 8px; }
+  #pvp { grid-template-columns: minmax(360px, 460px) minmax(0, 1fr); align-content: start; overflow-y: auto; }
+  @media (max-width: 860px) { #pvp { grid-template-columns: minmax(0, 1fr); } }
+  #pvp [hidden] { display: none; }
+  #pvp p { margin: 0; }
+  #pvpRank { flex: 1; }
+  .forte { background: #14532d; border-color: #22c55e; }
+  .forte:hover { background: #166534; }
+  button:disabled { opacity: .5; cursor: default; }
+  .casas { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 3px; max-width: 600px; margin: 0 auto; }
+  .lado { max-width: 600px; margin: 0 auto 4px !important; color: #8b90a0; font-size: 12px; text-align: center; }
+  .casa { display: grid; place-items: center; align-content: center; min-width: 0; aspect-ratio: 1; padding: 0; background: #15241c; border: 1px solid #24402f; border-radius: 6px; }
+  .casa:hover { background: #1c3527; }
+  .casa.cheia { cursor: grab; background: #1c3527; border-color: #3f7a56; }
+  .casa[aria-pressed=true], .casa.alvo { outline: 2px solid #22c55e; outline-offset: 0; }
+  .casa small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; line-height: 1.2; color: #cbd5d0; }
+  .poke { display: grid; place-items: center; flex: none; background-repeat: no-repeat; image-rendering: pixelated; border-radius: 4px; font-size: 10px; pointer-events: none; }
+  .poke.brilha { filter: drop-shadow(0 0 3px #fde047); }
+  .cartao small { color: #8b90a0; }
+  .cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 8px; }
+  .cartao { display: grid; gap: 8px; align-content: start; min-width: 0; padding: 10px; background: #0f1115; border: 1px solid #262a33; border-radius: 8px; }
+  .cartao[data-uso=true] { border-color: #22c55e; }
+  .cartao h3 { display: flex; justify-content: space-between; margin: 0; font-size: 13px; color: inherit; }
+  .cartao h3 em { font-style: normal; font-weight: 400; color: #86efac; }
+  .corpo { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; }
+  .mini { gap: 1px; margin: 0; }
+  .mini i { display: grid; place-items: center; aspect-ratio: 1; background: #15241c; border-radius: 2px; overflow: visible; }
+  .medidas { display: grid; gap: 6px; align-content: start; margin: 0; }
+  .medidas div { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
+  .medidas dt { color: #8b90a0; }
+  .medidas dd { margin: 0; white-space: nowrap; }
+  .medidas .barrinha { grid-column: 1 / -1; height: 5px; background: #262a33; border-radius: 3px; overflow: hidden; }
+  .barrinha b { display: block; height: 100%; background: #ef4444; }
+  .barrinha b[data-r=meio] { background: #eab308; }
+  .barrinha b[data-r=bom] { background: #22c55e; }
+  .ajuda summary { width: fit-content; padding: 2px 8px; color: #a3a8b8; font-size: 12px; }
+  .ajuda p { margin-top: 8px !important; font-size: 12px; color: #8b90a0; }
 </style>
 </head>
 <body>
@@ -97,7 +125,8 @@
     <div role="tablist" aria-label="Vistas">
       <button role="tab" id="abaContas" aria-selected="true">Contas</button>
       <button role="tab" id="abaTwitch" aria-selected="false">Lives (0)</button>
-      <button role="tab" id="abaAuto" aria-selected="false">Automação</button>
+      <button role="tab" id="abaAvisos" aria-selected="false">Avisos</button>
+      <button role="tab" id="abaPvp" aria-selected="false">PvP</button>
     </div>
     <span id="resumo" aria-live="polite">carregando…</span>
     <button id="leve" aria-pressed="false" title="Só a conta em foco desenha o jogo; lives em 160p">Modo leve</button>
@@ -108,26 +137,18 @@
           <input name="canais" placeholder="canal-da-twitch kick.com/canal" autocomplete="off">
         </label>
         <p class="dica">Twitch: o nome do canal ou o link. Kick: o link (kick.com/canal). A Twitch pode contar tempo assistido em só 1 ou 2 lives por vez; o baú é resgatado em todas.</p>
-        <label>Recarregar as contas a cada
-          <select name="recarregarMin">
-            <option value="0">Desligado</option>
-            <option value="30">30 min</option>
-            <option value="60">1 hora</option>
-            <option value="180">3 horas</option>
-            <option value="360">6 horas</option>
-          </select>
-        </label>
         <label class="check"><input type="checkbox" name="semGpu"> Economizar RAM (sem aceleração de vídeo)</label>
         <p class="dica">Economiza cerca de 1,5 GB. Desligue só se as lives em qualidade alta pesarem no processador. A troca reabre o app.</p>
         <button>Salvar</button>
         <fieldset class="ext">
-          <legend>Extensões da Chrome Web Store</legend>
+          <legend>Extensões de hunt</legend>
           <div class="linha">
-            <input name="extLink" placeholder="cole o link da extensão" autocomplete="off" aria-label="Link da extensão na Chrome Web Store">
+            <input name="extLink" placeholder="cole o link da /hunt ou da AutoHunt" autocomplete="off" aria-label="Link da extensão na Chrome Web Store">
             <button type="button" id="extAdd">Adicionar</button>
           </div>
           <p class="dica" id="extMsg" role="status"></p>
           <ul id="extLista" aria-label="Extensões instaladas: os números ligam e desligam cada conta"></ul>
+          <p class="dica">A /hunt só lê e mostra dicas. A AutoHunt clica para trocar de hunt. Outras extensões não entram.</p>
         </fieldset>
       </form>
     </details>
@@ -135,11 +156,12 @@
   <main>
     <div id="grid" class="vista ativa" role="tabpanel" aria-labelledby="abaContas"></div>
     <div id="twitch" class="vista" role="tabpanel" aria-labelledby="abaTwitch" data-n="0"></div>
-    <div id="auto" class="vista" role="tabpanel" aria-labelledby="abaAuto">
+    <div id="avisos" class="vista" role="tabpanel" aria-labelledby="abaAvisos">
       <div class="bloco">
         <h2>Contas</h2>
-        <ul id="autoContas"></ul>
-        <p class="dica">Sem tela (experimental): a conta farma pela conexão direta com o servidor, sem a página do jogo, e gasta bem menos RAM. Extensões não rodam nela, e o jogo pode marcar a conta para revisão humana. Se ele pedir verificação, a página volta sozinha para você responder.</p>
+        <ul id="avisosContas"></ul>
+        <h2>Diário</h2>
+        <ol id="diario"></ol>
       </div>
       <div class="bloco">
         <h2>Avisos no celular</h2>
@@ -151,7 +173,7 @@
         <div class="grade-checks">
           <label class="check"><input type="checkbox" id="avShiny"> Shiny</label>
           <label class="check"><input type="checkbox" id="avColecao"> Novo na coleção</label>
-          <label class="check"><input type="checkbox" id="avMercado"> Compras e vendas</label>
+          <label class="check"><input type="checkbox" id="avMercado"> Vendas no Mercado</label>
           <label class="check"><input type="checkbox" id="avContas"> Conta caiu ou pede verificação</label>
         </div>
         <label>Itens que avisam quando caem (um por linha; parte do nome basta)
@@ -161,73 +183,72 @@
         <span class="linha"><button type="button" id="avSalvar">Salvar avisos</button><button type="button" id="avTestar">Mandar teste</button></span>
         <p class="dica" id="avMsg" role="status"></p>
       </div>
+      <div class="bloco">
+        <h2>Regras do PokeIdle</h2>
+        <ul class="regras">
+          <li><b>Termos (27/12/2026):</b> proíbem toda automação de fora do jogo, até a extensão do PokeIdle. A pena vai de 48 horas de suspensão a banimento permanente.</li>
+          <li><b>Mensagem fixada por fasi, dono do jogo:</b> /hunt, troca de hunt e resgates na Twitch e na Kick ainda são permitidos. Automação de Mercado (RMT), PvP, Torre e tudo que prejudique outros jogadores, não.</li>
+          <li><b>Este app</b> segue a mensagem fixada: aceita só as extensões de hunt, que você liga por conta em Configurações. Fora elas, ele só mostra as contas, lê as mensagens que chegam delas e simula lutas no PC.</li>
+          <li><b>Contas:</b> até 4 por pessoa, e até 4 conectadas na mesma rede.</li>
+          <li><b>Conexão:</b> nada de VPN, VPS ou proxy.</li>
+          <li><b>Entre as suas contas:</b> pokémon e itens só pelo Mercado da Comunidade (RMT).</li>
+          <li><b>Verificação humana:</b> quem responde é você, na tela da conta.</li>
+        </ul>
+        <p class="dica">Resumo das seções 5 e 6 de pokeidle.io/terms, lido em 27/12/2026, e da mensagem fixada. Os dois não dizem o mesmo sobre /hunt: guarde um print da mensagem.</p>
+      </div>
+    </div>
+    <div id="pvp" class="vista" role="tabpanel" aria-labelledby="abaPvp">
       <div class="bloco largo">
-        <h2>PvP: teste de formações</h2>
         <span class="linha">
           <select id="pvpConta" aria-label="Conta do PvP"></select>
-          <button type="button" id="pvpLer">Ler PvP</button>
-          <button type="button" id="pvpTestar">Testar formações</button>
-          <label class="check"><input type="checkbox" id="pvpTrocar"> Trocar para a melhor ao terminar</label>
+          <span id="pvpRank" role="status"></span>
         </span>
-        <p id="pvpRank" role="status"></p>
-        <p class="dica" id="pvpMsg" role="status"></p>
-        <div class="tabela"><table>
-          <thead><tr id="pvpCab"></tr></thead>
-          <tbody id="pvpLinhas"></tbody>
-        </table></div>
-        <p class="dica">Ler PvP pega as formações salvas no jogo e o time de agora dos últimos 8 adversários do ranqueado, que é a faixa de pontos em que a conta joga. Testar coloca cada formação contra cada adversário no Treino do próprio jogo: quem calcula a luta é o servidor, e o Treino não mexe em HP, XP nem na posição do ranking. As lutas vão uma por vez, no intervalo que o Treino pede (hoje, cerca de 5 minutos: 8 adversários dão uns 40 minutos por formação). As cópias dos adversários vão sem refino e sem bônus de ginásio. Na conta com tela, o jogo mostra o replay de cada luta. Sem formações salvas, só o time de agora é testado: para comparar ideias, salve-as como formações no jogo e leia de novo. Com VIP, a fila automática do jogo joga as partidas com a formação que estiver em uso. Com "Trocar para a melhor", ao terminar o teste o app põe no ranqueado a formação salva que mais ganhou no Treino, se ela ganhou mais que a que está em uso (empate fica como está; teste parado no meio não troca).</p>
       </div>
-      <div class="bloco largo">
-        <h2>Mercado</h2>
+      <div class="bloco" id="pvpTabuleiro" hidden>
+        <h2>Tabuleiro</h2>
         <span class="linha">
-          <label class="check"><input type="checkbox" id="mkLigado"> Automação ligada</label>
-          <label class="check"><input type="checkbox" id="mkSimular"> Só simular (anota o que faria, sem comprar nem vender)</label>
-          <label class="check">Reserva de gold <input type="number" id="mkReserva" min="0"></label>
-          <label class="check">Reserva de gemas <input type="number" id="mkReservaOrb" min="0"></label>
+          <select id="mesaTime" aria-label="Time no tabuleiro"></select>
+          <button type="button" id="mesaDesfazer">Desfazer mudanças</button>
         </span>
-        <div class="tabela"><table>
-          <thead><tr><th>Item</th><th>Conta</th><th>Moeda</th><th>Comprar</th><th>até ter</th><th>preço máx.</th><th>teto</th><th>Vender</th><th>guardar</th><th>piso</th><th>vender por</th><th>ajuste %</th><th>baixar</th><th>na bolsa</th><th>menor agora</th><th>média 7 dias</th><th title="preços até os quais saíram 1/4, 1/2 e 3/4 das unidades vendidas na semana">vendas reais: rápido / justo / alto</th><th>estimativa</th><th></th></tr></thead>
-          <tbody id="mkRegras"></tbody>
+        <div>
+          <p class="lado">▲ adversário</p>
+          <div id="mesa" class="casas" role="group" aria-label="Casas do seu lado"></div>
+        </div>
+        <p id="mesaInfo" role="status"></p>
+        <span class="linha">
+          <button type="button" id="mesaSimular" class="forte">Simular esta posição</button>
+        </span>
+        <p class="dica">Arraste um pokémon para outra casa, ou clique nele e depois na casa. Se ela estiver ocupada, os dois trocam de lugar. Simular leva segundos e roda no PC. Para usar a posição, monte o time igual no PvP do jogo.</p>
+      </div>
+      <div class="bloco" id="pvpSimulador">
+        <h2>Simulador</h2>
+        <span class="linha">
+          <button type="button" id="simTime">Achar o melhor time</button>
+          <button type="button" id="simReforcos">Comparar os anúncios que vi no RMT</button>
+          <button type="button" id="simParar" hidden>Parar</button>
+        </span>
+        <p id="simMsg" role="status"></p>
+        <p class="dica" id="simVistos"></p>
+        <p class="dica" id="simConf"></p>
+        <div class="tabela" id="simOfertasTab" hidden><table>
+          <caption>Reforços no RMT que cabem no seu saldo</caption>
+          <thead><tr><th>Pokémon</th><th>Nível</th><th>Preço</th><th>Ganho de vitórias</th><th>No lugar de</th><th>Casa</th><th></th></tr></thead>
+          <tbody id="simOfertas"></tbody>
         </table></div>
-        <span class="linha">
-          <input id="mkItem" list="mkCatalogo" placeholder="nome do item" autocomplete="off" aria-label="Item para adicionar ao Mercado"><datalist id="mkCatalogo"></datalist>
-          <button type="button" id="mkAdd">Adicionar item</button>
-        </span>
-        <h3>Pokémon</h3>
-        <div class="tabela"><table>
-          <caption>Comprar ou avisar abaixo do preço</caption>
-          <thead><tr><th>Espécie</th><th>Conta</th><th>Moeda</th><th>nível mín.</th><th>nota mín.</th><th>shiny</th><th>teto</th><th>preço máx.</th><th>Avisar</th><th>Comprar</th><th>quantos</th><th>comprados</th><th title="só vendas da semana de pokémon que esta regra compraria">vendas reais: rápido / justo / alto</th><th></th></tr></thead>
-          <tbody id="pkCompra"></tbody>
-        </table></div>
-        <div class="tabela"><table>
-          <caption>Vender do depot</caption>
-          <thead><tr><th>Espécie</th><th>Conta</th><th>Moeda</th><th>nível máx.</th><th>nota máx.</th><th>preço</th><th>dias</th><th>renovar</th><th title="só vendas da semana de pokémon sem shiny até o nível e a nota desta regra">vendas reais: rápido / justo / alto</th><th></th></tr></thead>
-          <tbody id="pkVenda"></tbody>
-        </table></div>
-        <span class="linha">
-          <button type="button" id="pkAddCompra">Adicionar compra ou aviso de pokémon</button>
-          <button type="button" id="pkAddVenda">Adicionar venda de pokémon</button>
-        </span>
-        <h3>Leilão</h3>
-        <span class="linha">
-          <label class="check"><input type="checkbox" id="lnLigado"> Avisar no celular</label>
-          <label class="check">Lance até (gemas, 0 = qualquer) <input type="number" id="lnLance" min="0"></label>
-        </span>
-        <label>Nomes que avisam (um por linha; parte do nome basta)
-          <textarea id="lnNomes" rows="2" placeholder="Dragonite"></textarea>
-        </label>
-        <span class="linha">
-          <button type="button" id="mkSalvar">Salvar Mercado</button>
-          <button type="button" id="mkLer">Ler preços agora</button>
-        </span>
-        <p class="dica" id="mkMsg" role="status"></p>
-        <p class="dica">Compra de item: quando a conta tem menos que "até ter" e há anúncio no teto ou abaixo, compra o que falta sem tocar na reserva. O teto é o preço máximo, ou o preço rápido ou justo das vendas reais da semana, nunca acima do preço máximo. Cada item compra por uma conta só em cada moeda, para as contas não disputarem o mesmo anúncio. Venda de item: o que passa de "guardar" é anunciado pela média de 7 dias do jogo ou pelo preço rápido, justo ou alto das vendas reais, mais o ajuste, nunca abaixo do piso. Baixar: anúncio parado há 6 horas com alguém mais barato desce para 1 abaixo do menor, nunca abaixo do piso. Vendas reais: o histórico de vendas de todo o Mercado na última semana, relido a cada 30 minutos; com menos de 5 vendas fica em branco. Estimativa: menor preço de agora contra a média da semana (até 85% é bom momento; acima de 110%, caro).</p>
-        <p class="dica">Pokémon, teto: o preço máximo, ou o preço rápido ou justo das vendas reais de pokémon como os da regra (mesma espécie, nível, nota e shiny), sem passar do preço máximo se houver um. Avisar: manda no celular cada anúncio no teto ou abaixo, uma vez por anúncio, mesmo com a automação desligada (até 5 por regra a cada 3 minutos). Comprar: o anúncio mais barato no teto, um por ciclo, até "quantos" (a contagem fica guardada: para comprar mais, aumente "quantos"); precisa de preço máximo. Venda do depot: um pokémon por regra a cada ciclo, só do depot, nunca shiny, inicial, da coleção, com apelido, refino, TM ou item; a estadia (taxa diária do jogo) sai do gold. Renovar estende o anúncio que vence em menos de 1 hora pelos mesmos dias. Item anunciado não vence no jogo, então não precisa renovar. Leilão: só avisa no celular (lote com nome da lista e lance até o limite, uma vez por lote, olhando a cada 10 minutos); o lance é seu, no jogo. O Mercado é lido a cada 3 minutos.</p>
-        <h3>Diário</h3>
-        <ol id="mkDiario"></ol>
+        <details class="ajuda"><summary>Como o simulador mede</summary>
+          <p>As lutas rodam aqui no PC, com o motor aberto de briaoAle e Robert Cristiano (licença MIT, em simulador/LICENCAS.txt). Seus pokémon entram com os números exatos. Os adversários são times do ranking perto dos seus pontos e os das suas últimas partidas, lidos do histórico público, que não mostra IV, qualidade nem casas: esses três são estimados. Confirme no Treino do jogo antes de trocar o time.</p>
+          <p>Todas as posições jogam as mesmas lutas, então as taxas podem ser comparadas. O valor depois do ± é a margem: diferença menor que ela pode ser só sorteio.</p>
+          <p>Os reforços saem só dos anúncios que você viu: abra o RMT na conta, dentro do jogo, e passe pelas páginas de pokémon, em gold ou em gemas. O app guarda por 1 hora os que apareceram e simula os que cabem no saldo. Quem compra é você.</p>
+        </details>
+      </div>
+      <div class="bloco largo" id="pvpComparar" hidden>
+        <h2>Comparação</h2>
+        <p class="dica">Formações salvas no jogo e posições que você montou aqui. As salvas aparecem depois que você abre a lista de formações no PvP do jogo.</p>
+        <div id="pvpCartoes" class="cartoes"></div>
       </div>
     </div>
   </main>
+  <script src="simulador/tabuleiro.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

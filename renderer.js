@@ -4,7 +4,7 @@ const grid = $('#grid');
 const gridTw = $('#twitch');
 const resumo = $('#resumo');
 const form = $('#form');
-let cfg = { canais: [], recarregarMin: 0, leve: false, semTela: [] };
+let cfg = { canais: [], leve: false };
 let status = { ram: '0', cpu: 0 };
 
 // Roda dentro da página do jogo. No modo leve a conta se comporta como uma aba em segundo plano:
@@ -46,7 +46,6 @@ const contas = [1, 2, 3, 4].map(n => {
     <span class="estado"></span>
     <span class="paineis"></span>
     <button class="google" title="O login acontece no Chrome e a conta volta para cá">Entrar com Google</button>
-    <button class="semtela" aria-pressed="false" title="Experimental: a conta farma sem a página do jogo, pela conexão direta (menos RAM)">Sem tela</button>
     <span class="zoom" role="group" aria-label="Zoom da conta ${n}">
       <button class="menos" aria-label="Diminuir zoom" title="Diminuir zoom (Ctrl − ou Ctrl + roda do mouse)">−</button>
       <button class="pct" title="Voltar a 100% (Ctrl 0)">100%</button>
@@ -70,14 +69,6 @@ const contas = [1, 2, 3, 4].map(n => {
   tile.querySelector('.recarregar').onclick = c.recarregar;
   tile.querySelector('.nome').onclick = () => focar(c);
   tile.querySelector('.google').onclick = () => entrarComGoogle(c);
-  tile.querySelector('.semtela').onclick = async e => {
-    const b = e.currentTarget; // depois do await o evento já não aponta para o botão
-    b.disabled = true;
-    try {
-      const r = await farm.semTela(n, !cfg.semTela.includes(n));
-      if (r?.erro) c.marcar(tile.dataset.estado, r.erro);
-    } finally { b.disabled = false; }
-  };
   // zoom menor = o jogo enxerga uma tela maior e janelas como o Market cabem no quadro
   c.zoom = 1;
   c.mostrarZoom = f => { c.zoom = f; tile.style.setProperty('--s', f); tile.querySelector('.pct').textContent = `${Math.round(f * 100)}%`; };
@@ -102,17 +93,6 @@ async function entrarComGoogle(c) {
 }
 
 function montarConta(c) {
-  const sem = cfg.semTela.includes(c.n);
-  const b = c.tile.querySelector('.semtela');
-  b.textContent = sem ? 'Com tela' : 'Sem tela';
-  b.ariaPressed = String(sem);
-  c.tile.classList.toggle('semtela', sem);
-  if (sem) { // a página sai; a conta segue pela conexão direta do app (automacao.js)
-    if (c.wv) { c.wv.parentElement.remove(); c.wv = null; c.pronta = false; }
-    c.tile.classList.remove('leve');
-    if (c.tile.dataset.estado !== 'ok') c.marcar('semtela', 'sem tela · conectando');
-    return pintarSemTela(c);
-  }
   if (c.wv) return;
   const wv = c.wv = document.createElement('webview');
   wv.setAttribute('partition', `persist:conta${c.n}`); // sessão isolada: cada conta com seu login
@@ -152,16 +132,8 @@ function focar(c) {
   contas.forEach(aplicarLeve);
 }
 
-// conta presa carregando (página travou sem dar erro) é recarregada;
-// recarga agendada pula a conta em foco (você pode estar mexendo nela)
-let ultimaRecarga = Date.now();
-setInterval(() => {
-  contas.filter(c => c.tile.dataset.estado === 'carregando' && Date.now() - c.desde > 120000).forEach(c => c.recarregar());
-  if (!cfg.recarregarMin || Date.now() - ultimaRecarga < cfg.recarregarMin * 60000) return;
-  ultimaRecarga = Date.now();
-  // conta aberta em outro lugar fica quieta: recarregar tomaria a sessão de volta
-  contas.filter(c => !c.tile.classList.contains('foco') && motivoDe(c.n) !== 'aberta em outro lugar').forEach(c => c.recarregar());
-}, 60000);
+// página presa carregando (travou sem dar erro) é aberta de novo, como quando ela não abre
+setInterval(() => contas.filter(c => c.tile.dataset.estado === 'carregando' && Date.now() - c.desde > 120000).forEach(c => c.recarregar()), 60000);
 
 // ---------- multi cam da Twitch ----------
 const CLICAR_BAU = `(() => {
@@ -251,7 +223,7 @@ function atualizarResumo() {
 }
 
 function mostrarAba(nome) {
-  for (const [aba, vista] of [['#abaContas', grid], ['#abaTwitch', gridTw], ['#abaAuto', $('#auto')]]) {
+  for (const [aba, vista] of [['#abaContas', grid], ['#abaTwitch', gridTw], ['#abaAvisos', $('#avisos')], ['#abaPvp', $('#pvp')]]) {
     const ativa = vista.id === nome;
     $(aba).ariaSelected = String(ativa);
     vista.classList.toggle('ativa', ativa);
@@ -259,14 +231,14 @@ function mostrarAba(nome) {
 }
 $('#abaContas').onclick = () => mostrarAba('grid');
 $('#abaTwitch').onclick = () => mostrarAba('twitch');
-$('#abaAuto').onclick = () => mostrarAba('auto');
+$('#abaAvisos').onclick = () => mostrarAba('avisos');
+$('#abaPvp').onclick = () => { mostrarAba('pvp'); lerArte(); };
 
 function aplicarConfig() {
   form.elements.canais.value = cfg.canais.map(c => c.replace(/^kick:/, 'kick.com/')).join(' ');
-  form.elements.recarregarMin.value = cfg.recarregarMin;
   form.elements.semGpu.checked = cfg.semGpu;
-  montarExtensoes();
   $('#leve').ariaPressed = String(cfg.leve);
+  montarExtensoes();
   contas.forEach(montarConta);
   contas.forEach(aplicarLeve);
   montarTwitch();
@@ -281,10 +253,9 @@ async function salvar(parte) {
 $('#leve').onclick = () => salvar({ leve: !cfg.leve });
 form.onsubmit = async e => {
   e.preventDefault();
-  const f = new FormData(form);
   const semGpu = form.elements.semGpu.checked;
   const reabrir = semGpu !== cfg.semGpu;
-  await salvar({ canais: f.get('canais'), recarregarMin: f.get('recarregarMin'), semGpu });
+  await salvar({ canais: form.elements.canais.value, semGpu });
   form.closest('details').open = false;
   if (reabrir && confirm('A troca da aceleração de vídeo só vale com o app reaberto. Reabrir agora? As contas voltam sozinhas.')) farm.reiniciar();
 };
@@ -349,278 +320,225 @@ farm.config().then(async c => {
   cfg = c;
   contas.forEach(c => c.mostrarZoom(cfg.zoom?.[c.n] ?? 1));
   aplicarConfig();
-  montarAuto();
-  pintarAuto(await farm.estadoAuto());
+  montarAvisos();
+  pintarLeitor(await farm.estadoLeitor());
   if (!cfg.canais.length) form.closest('details').open = true;
 });
 
-// ---------- automação: contas sem tela, avisos no celular e Mercado (a lógica fica em automacao.js) ----------
-let auto = { contas: [], precos: {}, diario: [] };
+// ---------- contas e avisos no celular (a lógica fica em leitor.js, que só lê o jogo) ----------
+let leitor = { contas: [], diario: [] };
 const fmt = v => (v == null ? '—' : Number(v).toLocaleString('pt-BR'));
-const motivoDe = n => auto.contas.find(a => a.n === n)?.motivo;
 const atividade = a => (a.ultimaLuta ? ` · ${fmt(a.derrotados)} derrotados, ${fmt(a.capturas)} capturas · última luta ${new Date(a.ultimaLuta).toLocaleTimeString('pt-BR')}` : '');
-function pintarSemTela(c) {
-  const a = auto.contas.find(a => a.n === c.n);
-  if (!cfg.semTela.includes(c.n) || !a) return;
-  if (a.online) c.marcar('ok', 'sem tela · conectada');
-  else if (a.motivo) c.marcar('caiu', `sem tela · ${a.motivo}`);
-  c.tile.querySelector('.aviso').textContent = `Sem tela (experimental): ${a.online ? `conectada${a.nick ? ` como ${a.nick}` : ''} · ${fmt(a.gold)} gold${atividade(a)}` : 'conectando…'}. "Com tela" traz a página de volta.`;
-}
-// as 4 linhas de contas são criadas uma vez: o estado chega várias vezes por segundo e recriar os botões perderia cliques
-const linhasConta = contas.map(c => {
-  const li = document.createElement('li');
-  const txt = document.createElement('span');
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.onclick = () => c.tile.querySelector('.semtela').click();
-  li.append(txt, b);
-  $('#autoContas').append(li);
-  return { li, txt, b };
-});
 let ultimoDiario = '';
-function pintarAuto(s) {
-  if (s) auto = s;
-  for (const a of auto.contas) {
-    const l = linhasConta[a.n - 1];
-    l.txt.textContent = `Conta ${a.n}${a.nick ? ` · ${a.nick}` : ''} · ${a.online ? 'conectada' : 'fora'}${a.motivo ? ` · ${a.motivo}` : ''}${a.gold != null ? ` · ${fmt(a.gold)} gold` : ''}${atividade(a)}`;
-    l.b.textContent = a.semTela ? 'Com tela' : 'Sem tela';
-    l.b.ariaLabel = `${l.b.textContent}: conta ${a.n}`;
-  }
-  contas.forEach(pintarSemTela);
+function pintarLeitor(s) {
+  leitor = s;
+  $('#avisosContas').replaceChildren(...leitor.contas.map(a => el('li', {}, `Conta ${a.n}${a.nick ? ` · ${a.nick}` : ''} · ${a.online ? 'conectada' : 'fora'}${a.motivo ? ` · ${a.motivo}` : ''}${a.gold != null ? ` · ${fmt(a.gold)} gold` : ''}${atividade(a)}`)));
   pintarPvp();
-  for (const tr of $('#mkRegras').children) {
-    const id = JSON.parse(tr.dataset.item), g = lerLinha(tr), p = auto.precos[`${id}:${g.moeda}`] ?? {}, conta = g.conta;
-    tr.querySelector('.bolsa').textContent = fmt(auto.contas.find(a => a.n === conta)?.qtd?.[id]);
-    tr.querySelector('.menor').textContent = fmt(p.menor);
-    tr.querySelector('.media').textContent = p.media ? `${fmt(Math.round(p.media))} (${fmt(p.unidades)} vendidos)` : '—';
-    const est = tr.querySelector('.est');
-    est.textContent = p.estimativa ? `${p.estimativa.rotulo} (${Math.round(p.estimativa.r * 100)}%)` : '—';
-    est.dataset.r = !p.estimativa ? '' : p.estimativa.r <= 0.85 ? 'bom' : p.estimativa.r > 1.1 ? 'caro' : 'normal';
-    tr.querySelector('.faixas').textContent = textoFaixas(p.faixas);
-  }
-  // mesmas chaves de automacao.js: o retrato de preço é de cada regra (vendas do que ela compraria ou venderia)
-  for (const [corpo, compra] of [['#pkCompra', true], ['#pkVenda', false]]) for (const tr of $(corpo).children) {
-    const r = lerLinha(tr), especie = r.especie.trim().toLowerCase();
-    const chave = [compra ? 'c' : 'v', especie, r.moeda, ...(compra ? [r.nivelMin, r.notaMin, r.shiny] : [r.nivelMax, r.notaMax])].join(':');
-    tr.querySelector('.faixas').textContent = textoFaixas(auto.pokemon?.faixas[chave]);
-    if (compra) tr.querySelector('.comprados').textContent = fmt(auto.pokemon?.comprados[`${r.conta}:${especie}:${r.moeda}`] ?? 0);
-  }
-  const chave = auto.diario.length + (auto.diario[0]?.em ?? '');
+  pintarSim();
+  const chave = leitor.diario.length + (leitor.diario[0]?.em ?? '');
   if (chave === ultimoDiario) return;
   ultimoDiario = chave;
-  $('#mkDiario').replaceChildren(...auto.diario.map(d => {
-    const li = document.createElement('li');
-    li.textContent = `${new Date(d.em).toLocaleTimeString('pt-BR')} · ${d.n ? `Conta ${d.n}` : 'App'}: ${d.texto}`;
-    return li;
-  }));
+  $('#diario').replaceChildren(...leitor.diario.map(d => el('li', {}, `${new Date(d.em).toLocaleTimeString('pt-BR')} · ${d.n ? `Conta ${d.n}` : 'App'}: ${d.texto}`)));
 }
-farm.onAuto(pintarAuto);
+farm.onLeitor(pintarLeitor);
 
-// ---------- PvP: formações no Treino do jogo (a lógica fica em automacao.js) ----------
+// ---------- PvP: tabuleiro e simulador (a lógica fica em simulador.js e leitor.js) ----------
 for (const n of [1, 2, 3, 4]) $('#pvpConta').add(new Option(`Conta ${n}`, n));
-const relogio = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
-const td = (texto, titulo, tag = 'td') => {
-  const c = document.createElement(tag);
-  c.textContent = texto; // nicks e nomes vêm do jogo: só textContent
-  if (titulo) c.title = titulo;
-  return c;
-};
-let tabelaPvp = '';
-function pintarPvp() {
-  const p = auto.pvp;
-  if (!p) return;
-  for (const a of auto.contas) $('#pvpConta').options[a.n - 1].text = `Conta ${a.n}${a.nick ? ` · ${a.nick}` : ''}`;
-  if (p.n && document.activeElement !== $('#pvpConta')) $('#pvpConta').value = p.n;
-  $('#pvpTestar').textContent = p.rodando ? 'Parar teste' : 'Testar formações';
-  $('#pvpLer').disabled = p.rodando;
-  if (document.activeElement !== $('#pvpTrocar')) $('#pvpTrocar').checked = !!p.trocar;
-  const meta = p.posicao == null ? '' : p.posicao <= 1000 ? ' · dentro do top 1000' : ` · faltam ${fmt(p.posicao - 1000)} posições para o top 1000`;
-  $('#pvpRank').textContent = p.n && p.pontos != null
-    ? `Conta ${p.n}: ${fmt(p.pontos)} pontos${p.posicao != null ? ` · posição ${fmt(p.posicao)}` : ''}${p.vitorias != null ? ` · ${fmt(p.vitorias)}V ${fmt(p.derrotas)}D` : ''}${meta}` : '';
-  pintarMsgPvp();
-  const chave = JSON.stringify([p.oponentes, p.linhas, p.rodando]);
-  if (chave === tabelaPvp) return; // o estado chega várias vezes por segundo: recriar os botões perderia cliques
-  tabelaPvp = chave;
-  $('#pvpCab').replaceChildren(td('Formação', '', 'th'), td('Ranqueado', 'vitórias e derrotas de verdade com esta formação', 'th'),
-    ...p.oponentes.map(o => td(o.nick, `${o.nomes.join(', ')}${o.pontos != null ? ` · ${fmt(o.pontos)} pontos` : ''}`, 'th')), td('Treino', '', 'th'), td('', '', 'th'));
-  $('#pvpLinhas').replaceChildren(...p.linhas.map((l, i) => {
-    const tr = document.createElement('tr');
-    tr.append(td(`${i === 0 && l.lutas ? '★ ' : ''}${l.nome}`), td(l.real && l.real.v + l.real.d ? `${Math.round(100 * l.real.v / (l.real.v + l.real.d))}% (${fmt(l.real.v)}V ${fmt(l.real.d)}D)` : '—'));
-    if (l.resultados.erro) {
-      const c = td(`não entrou no Treino: ${l.resultados.erro}`);
-      c.colSpan = p.oponentes.length;
-      tr.append(c);
-    } else tr.append(...p.oponentes.map(o => td({ true: '✔', false: '✘' }[l.resultados[o.nick]] ?? '·', `${l.nome} × ${o.nick}`)));
-    tr.append(td(l.lutas ? `${l.vitorias}/${l.lutas} (${Math.round(100 * l.vitorias / l.lutas)}%)` : '—'));
-    const acao = tr.appendChild(document.createElement('td'));
-    if (!l.emUso) {
-      const b = acao.appendChild(document.createElement('button'));
-      b.type = 'button';
-      b.textContent = 'Usar no ranqueado';
-      b.ariaLabel = `Usar ${l.nome} no ranqueado`;
-      b.disabled = p.rodando;
-      b.onclick = () => { b.disabled = true; farm.pvpUsar(l.slot); }; // a resposta chega como mensagem do painel
-    } else acao.textContent = 'em uso';
-    return tr;
-  }));
-}
-function pintarMsgPvp() {
-  const p = auto.pvp;
-  if (!p?.rodando) return void ($('#pvpMsg').textContent = p?.msg ?? '');
-  const falta = p.proximaEm - Date.now();
-  $('#pvpMsg').textContent = `Luta ${Math.min(p.feitas + 1, p.total)} de ${p.total}${falta > 1000 ? ` · próxima em ${relogio(falta)}` : ` · ${p.msg}`}`;
-}
-setInterval(() => auto.pvp?.rodando && pintarMsgPvp(), 1000);
-// as respostas chegam como mensagem do painel (auto.pvp.msg), que a atualização seguinte não apaga
-$('#pvpLer').onclick = async () => {
-  $('#pvpLer').disabled = true;
-  await farm.pvpLer(Number($('#pvpConta').value));
-  $('#pvpLer').disabled = false;
-};
-$('#pvpTestar').onclick = () => (auto.pvp?.rodando ? farm.pvpParar() : farm.pvpTestar());
-$('#pvpTrocar').onchange = e => farm.pvpTrocar(e.target.checked);
-farm.onSemTela(lista => { cfg.semTela = lista; contas.forEach(montarConta); contas.forEach(aplicarLeve); atualizarResumo(); });
+const pct = v => `${(v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+const pontosPct = v => `${v > 0 ? '+' : ''}${(v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}`;
+// nicks e nomes vêm do jogo: só textContent (é o que append faz com texto)
+const el = (tag, props = {}, ...filhos) => { const e = Object.assign(document.createElement(tag), props); e.append(...filhos); return e; };
+const Tab = window.PokeIdleTabuleiro;
+const lugar = c => { const k = Tab.CASAS[c], f = Tab.FILEIRAS[k.fileira]; return `fileira ${k.fileira + 1}${k.fileira ? '' : ' (frente)'}, ${k.cx - f.de + 1}ª casa de ${f.ate - f.de + 1}`; };
 
-const CONTAS_OP = [1, 2, 3, 4].map(n => [n, `Conta ${n}`]);
-const MOEDAS_OP = [['gold', 'gold'], ['orb', 'gemas']];
-const textoFaixas = f => (f ? `${fmt(f.rapido)} / ${fmt(f.justo)} / ${fmt(f.alto)} (${fmt(f.vendas)} vendas)` : '—');
-// uma linha editável: [chave, rótulo, tipo] vira campo com data-k (tipo: number, checkbox, text ou lista de [valor, texto])
-function linhaEditavel(g, nome, campos, infos) {
-  const tr = document.createElement('tr');
-  const cel = el => { const td = document.createElement('td'); td.append(el); tr.append(td); return el; };
-  for (const [k, rotulo, tipo = 'number'] of campos) {
-    let i;
-    if (Array.isArray(tipo)) {
-      i = document.createElement('select');
-      for (const [v, t] of tipo) i.add(new Option(t, v, false, String(g[k]) === String(v)));
-      if (typeof tipo[0][0] === 'string') i.dataset.texto = '1';
-    } else {
-      i = document.createElement('input');
-      i.type = tipo;
-      if (tipo === 'checkbox') i.checked = !!g[k]; else i.value = g[k] ?? '';
-      if (tipo === 'number') i.min = k === 'ajuste' ? '-50' : '0';
-      if (tipo === 'text') i.dataset.texto = '1';
+let arte = null;
+async function lerArte() {
+  if (arte) return;
+  arte = await farm.pvpArte();
+  chavePvp = chaveSim = '';
+  pintarPvp();
+  pintarSim();
+  pintarMesa();
+}
+function sprite(p, px) {
+  const s = el('span', { className: `poke${p.shiny ? ' brilha' : ''}` }), slot = arte?.slots[p.especie];
+  s.style.width = s.style.height = `${px}px`;
+  if (slot) Object.assign(s.style, { backgroundImage: `url("https://pokeidle.io${arte.url}")`, backgroundSize: `${arte.cols * px}px ${arte.rows * px}px`, backgroundPosition: `${-slot[0] * px}px ${-slot[1] * px}px` });
+  else s.textContent = p.nome.replace(/^Mega /, '').slice(0, 3);
+  return s;
+}
+const naGrade = (e, c) => { e.style.gridArea = `${Tab.CASAS[c].fileira + 1} / ${Tab.CASAS[c].cx - Tab.colunas[0] + 1}`; return e; };
+
+// ---- tabuleiro: mesa é o time em edição ([{ id, nome, nivel, shiny, especie, casa }])
+let mesa = null, origem = '', escolhido = null, contaMesa = null, achadoEm = null;
+const sigDe = pecas => pecas.map(p => `${p.id}:${p.casa}`).sort().join();
+const linhaPvp = chave => leitor.pvp.linhas.find(l => l.chave === chave && l.pecas);
+const daMesa = () => ({ ids: mesa.map(p => p.id), casas: Object.fromEntries(mesa.map(p => [p.id, p.casa])) });
+function porNaMesa(chave) {
+  const l = linhaPvp(chave);
+  if (!l) return;
+  mesa = l.pecas.map(p => ({ ...p }));
+  origem = chave;
+  escolhido = null;
+  pintarMesa();
+}
+function mover(id, casa) {
+  const p = mesa.find(x => x.id === id), outro = mesa.find(x => x.casa === casa);
+  if (outro) outro.casa = p.casa;
+  p.casa = casa;
+  escolhido = null;
+  pintarMesa();
+  $(`#mesa [data-casa="${casa}"]`).focus();
+}
+function pintarMesa() {
+  let arrastado = null;
+  $('#mesa').replaceChildren(...Tab.CASAS.map(({ casa }) => {
+    const p = mesa?.find(x => x.casa === casa);
+    const b = naGrade(el('button', { type: 'button', className: `casa${p ? ' cheia' : ''}`, draggable: !!p, ariaLabel: `${p ? `${p.nome} nível ${p.nivel}` : 'Vazia'}: ${lugar(casa)}`, title: `${p ? `${p.shiny ? '✨ ' : ''}${p.nome} nv ${p.nivel} · ` : ''}${lugar(casa)}` }), casa);
+    b.dataset.casa = casa;
+    if (p) {
+      b.ariaPressed = String(escolhido === p.id);
+      b.append(sprite(p, 38), el('small', {}, p.nome));
     }
-    i.dataset.k = k;
-    i.ariaLabel = `${rotulo}: ${nome}`;
-    cel(i);
+    b.onclick = () => {
+      if (escolhido != null) return mover(escolhido, casa);
+      if (!p) return;
+      escolhido = p.id;
+      b.ariaPressed = 'true';
+    };
+    b.ondragstart = e => { arrastado = p.id; e.dataTransfer.effectAllowed = 'move'; };
+    b.ondragover = e => { if (arrastado != null) { e.preventDefault(); b.classList.add('alvo'); } };
+    b.ondragleave = () => b.classList.remove('alvo');
+    b.ondrop = e => { e.preventDefault(); if (arrastado != null) mover(arrastado, casa); };
+    b.ondragend = () => { arrastado = null; };
+    return b;
+  }));
+  pintarMesaInfo();
+}
+const textoSim = s => `${pct(s.taxa)}${s.margem ? ` (${pontosPct(s.ganho)} ± ${pontosPct(s.margem).replace('+', '')})` : ''}`;
+function pintarMesaInfo() {
+  if (!mesa) return;
+  const p = leitor.pvp, l = p.linhas.find(x => x.sig === sigDe(mesa)), simulando = leitor.sim.rodando;
+  $('#mesaInfo').textContent = !l ? 'Posição nova: ainda não testada.' : [`"${l.nome}"`, l.sim ? `simulador ${textoSim(l.sim)}` : 'ainda não testada'].join(' · ');
+  $('#mesaDesfazer').disabled = !linhaPvp(origem) || sigDe(linhaPvp(origem).pecas) === sigDe(mesa);
+  $('#mesaSimular').disabled = simulando;
+  if ($('#mesaTime').value !== origem) $('#mesaTime').value = origem;
+}
+$('#mesaTime').onchange = e => porNaMesa(e.target.value);
+$('#mesaDesfazer').onclick = () => porNaMesa(origem);
+$('#mesaSimular').onclick = () => farm.simPosicao(daMesa());
+
+// ---- cartões: ranqueado e simulador de cada formação e posição, lado a lado
+function medida(nome, taxa, texto, dica = '') {
+  const b = el('b');
+  b.style.width = `${Math.round(100 * (taxa ?? 0))}%`;
+  b.dataset.r = taxa >= 0.55 ? 'bom' : taxa >= 0.45 ? 'meio' : 'ruim';
+  return el('div', { title: dica }, el('dt', {}, nome), el('dd', {}, taxa == null ? '—' : texto), el('span', { className: 'barrinha' }, b));
+}
+function cartao(l, estrela) {
+  const botao = (texto, fazer, desligado = false) => el('button', { type: 'button', textContent: texto, ariaLabel: `${texto}: ${l.nome}`, disabled: desligado, onclick: e => { e.target.disabled = true; fazer(); } });
+  const reais = l.real ? l.real.v + l.real.d : 0, taxaReal = reais ? l.real.v / reais : null;
+  const mini = el('div', { className: 'casas mini', ariaHidden: 'true' }, ...Tab.CASAS.map(({ casa }) => {
+    const x = l.pecas?.find(y => y.casa === casa);
+    return naGrade(el('i', {}, ...(x ? [sprite(x, 20)] : [])), casa);
+  }));
+  const c = el('article', { className: 'cartao' },
+    el('h3', {}, `${estrela ? '★ ' : ''}${l.nome}`, el('em', {}, l.emUso ? 'em uso' : l.slot == null && l.chave !== 'atual' ? 'só no app' : '')),
+    el('div', { className: 'corpo' }, mini, el('dl', { className: 'medidas' },
+      medida('Ranqueado', taxaReal, `${pct(taxaReal)} · ${fmt(l.real?.v)}V ${fmt(l.real?.d)}D`, 'partidas de verdade com esta formação'),
+      medida('Simulador', l.sim?.taxa, l.sim && textoSim(l.sim), l.sim ? `diferença para o time do ranqueado, com a margem · ${new Date(l.sim.em).toLocaleString('pt-BR')}` : ''))));
+  Object.assign(c.dataset, { chave: l.chave, uso: l.emUso });
+  if (!l.pecas) c.append(el('small', {}, 'O app não reconheceu todos os pokémon desta formação: confira se ainda estão na conta.'));
+  c.append(el('span', { className: 'linha' },
+    botao('Pôr no tabuleiro', () => { porNaMesa(l.chave); chavePvp = ''; pintarPvp(); $('#pvpTabuleiro').scrollIntoView({ behavior: 'smooth' }); }, !l.pecas),
+    botao('Simular', () => farm.simPosicao({ chave: l.chave }), !l.pecas || leitor.sim.rodando),
+    ...(l.slot == null && l.chave !== 'atual' ? [botao('Remover', () => farm.pvpRemover(l.chave))] : [])));
+  return c;
+}
+let chavePvp = '';
+function pintarPvp() {
+  const p = leitor.pvp;
+  if (!p) return;
+  for (const a of leitor.contas) $('#pvpConta').options[a.n - 1].text = `Conta ${a.n}${a.nick ? ` · ${a.nick}` : ''}`;
+  if (p.n !== contaMesa) { // conta trocada agora: o tabuleiro começa pelo time do ranqueado dela
+    contaMesa = p.n;
+    mesa = null;
+    $('#pvpConta').value = p.n;
   }
-  for (const k of infos) cel(document.createElement('span')).className = k;
-  const rm = cel(document.createElement('button'));
-  rm.type = 'button';
-  rm.textContent = 'Excluir';
-  rm.ariaLabel = `Excluir ${nome} do Mercado`;
-  rm.onclick = () => { tr.remove(); $('#mkMsg').textContent = 'Removido. Salve o Mercado para valer.'; };
-  return tr;
+  const meta = p.posicao == null ? '' : p.posicao <= 1000 ? ' · dentro do top 1000' : ` · faltam ${fmt(p.posicao - 1000)} posições para o top 1000`;
+  $('#pvpRank').textContent = !p.lido ? `Abra o PvP na conta ${p.n}, dentro do jogo: o app lê o time quando a janela abre.`
+    : p.pontos == null ? '' : `${fmt(p.pontos)} pontos${p.posicao != null ? ` · posição ${fmt(p.posicao)}` : ''}${p.vitorias != null ? ` · ${fmt(p.vitorias)}V ${fmt(p.derrotas)}D` : ''}${meta}`;
+  $('#pvpConta').disabled = leitor.sim.rodando;
+  const chave = JSON.stringify([p.n, p.linhas, leitor.sim.rodando]);
+  if (chave === chavePvp) return; // o estado chega várias vezes por segundo: recriar os botões perderia cliques
+  chavePvp = chave;
+  const noTabuleiro = p.linhas.filter(l => l.pecas), melhor = p.linhas.reduce((m, l) => ((l.sim?.taxa ?? 0) > (m?.sim?.taxa ?? 0) ? l : m), null);
+  $('#mesaTime').replaceChildren(...noTabuleiro.map(l => new Option(`${l.nome}${l.emUso && l.chave !== 'atual' ? ' (em uso)' : ''}`, l.chave)));
+  if (mesa && !linhaPvp(origem)) origem = (noTabuleiro.find(l => l.sig === sigDe(mesa)) ?? noTabuleiro.find(l => l.emUso))?.chave ?? ''; // removida
+  if (!mesa && noTabuleiro.length) porNaMesa((noTabuleiro.find(l => l.emUso) ?? noTabuleiro[0]).chave);
+  $('#pvpTabuleiro').hidden = !mesa;
+  $('#pvpComparar').hidden = !p.linhas.length;
+  $('#pvpCartoes').replaceChildren(...p.linhas.map(l => cartao(l, l === melhor)));
+  pintarMesaInfo();
 }
-function lerLinha(tr) {
-  const g = {};
-  for (const el of tr.querySelectorAll('[data-k]')) g[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.dataset.texto ? el.value : Number(el.value);
-  return g;
+$('#pvpConta').onchange = e => farm.pvpConta(Number(e.target.value));
+
+// ---- simulador
+let chaveSim = '';
+function pintarSim() {
+  const s = leitor.sim;
+  if (!s) return;
+  for (const id of ['#simTime', '#simReforcos']) $(id).disabled = s.rodando;
+  $('#simParar').hidden = !s.rodando;
+  $('#simVistos').textContent = s.vistos ? `${fmt(s.vistos)} anúncios de pokémon vistos no RMT na última hora.` : '';
+  $('#simMsg').textContent = s.msg;
+  if (s.res?.chave && s.res.em !== achadoEm && linhaPvp(s.res.chave)) { // time novo achado: vai para o tabuleiro, menos por cima do que você está montando
+    achadoEm = s.res.em;
+    if (!mesa || sigDe(mesa) === sigDe(linhaPvp(origem)?.pecas ?? [])) porNaMesa(s.res.chave);
+  }
+  const chave = JSON.stringify([s.res, s.ofertas]);
+  if (chave === chaveSim) return;
+  chaveSim = chave;
+  const c = s.res?.conferencia;
+  $('#simConf').textContent = !s.res ? '' : [s.res.entram.length && `Entram: ${s.res.entram.join(', ')}. Saem: ${s.res.saem.join(', ')}.`, `Medido contra ${s.res.total} times.`,
+    c ? `Nas suas últimas ${c.total} partidas com o time de agora, o simulador acertou quem ganhou em ${c.certos}.` : 'Sem partidas recentes com o time de agora para conferir o simulador.'].filter(Boolean).join(' ');
+  $('#simOfertasTab').hidden = !s.ofertas.length;
+  $('#simOfertas').replaceChildren(...s.ofertas.map(o => el('tr', {},
+    el('td', {}, el('span', { className: 'item' }, sprite(o, 26), `${o.shiny ? '✨ ' : ''}${o.nome}${o.zmove ? ` · Z-Move ${o.zmove}` : ''}`)), el('td', {}, fmt(o.nivel)), el('td', {}, `${fmt(o.preco)} ${o.moeda === 'orb' ? 'gemas' : 'gold'}`),
+    el('td', { title: 'pontos percentuais de vitória, com a margem de 95%' }, `${pontosPct(o.ganho)} pontos (± ${pontosPct(o.margem).replace('+', '')})`), el('td', {}, o.sai), el('td', {}, lugar(o.casa)),
+    el('td', {}, [o.ganho > o.margem ? '' : 'dentro da margem', o.compravelEm > Date.now() ? `pode comprar às ${new Date(o.compravelEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''].filter(Boolean).join(' · ')))));
 }
-function linhaRegra(g) {
-  const tr = linhaEditavel(g, g.nome, [['conta', 'Conta que negocia', CONTAS_OP], ['moeda', 'Moeda', MOEDAS_OP],
-    ['comprar', 'Comprar', 'checkbox'], ['ate', 'Comprar até ter'], ['precoMax', 'Preço máximo'],
-    ['comprarAte', 'Teto de compra', [['fixo', 'preço máx.'], ['rapido', 'rápido'], ['justo', 'justo']]],
-    ['vender', 'Vender', 'checkbox'], ['guardar', 'Guardar'], ['piso', 'Piso'],
-    ['venderPor', 'Vender por', [['media', 'média 7 dias'], ['rapido', 'rápido'], ['justo', 'justo'], ['alto', 'alto']]],
-    ['ajuste', 'Ajuste %'], ['baixar', 'Baixar anúncio parado', 'checkbox']], ['bolsa', 'menor', 'media', 'faixas', 'est']);
-  tr.prepend(td(g.nome)); // nome vem do jogo: só textContent
-  tr.dataset.item = JSON.stringify(g.itemId);
-  tr.dataset.nome = g.nome;
-  return tr;
-}
-const SHINY_OP = [['tanto', 'tanto faz'], ['sim', 'só shiny'], ['nao', 'sem shiny']];
-const linhaCompraPk = r => linhaEditavel(r, r.especie || 'nova compra', [['especie', 'Espécie', 'text'], ['conta', 'Conta que compra', CONTAS_OP],
-  ['moeda', 'Moeda', MOEDAS_OP], ['nivelMin', 'Nível mínimo'], ['notaMin', 'Nota mínima'], ['shiny', 'Shiny', SHINY_OP],
-  ['comprarAte', 'Teto', [['fixo', 'preço máx.'], ['rapido', 'rápido'], ['justo', 'justo']]], ['precoMax', 'Preço máximo'],
-  ['avisar', 'Avisar no celular', 'checkbox'], ['comprar', 'Comprar', 'checkbox'], ['quantos', 'Quantos comprar']], ['comprados', 'faixas']);
-const linhaVendaPk = r => linhaEditavel(r, r.especie || 'nova venda', [['especie', 'Espécie', 'text'], ['conta', 'Conta que vende', CONTAS_OP],
-  ['moeda', 'Moeda', MOEDAS_OP], ['nivelMax', 'Nível máximo'], ['notaMax', 'Nota máxima'], ['preco', 'Preço'], ['dias', 'Dias anunciado'],
-  ['renovar', 'Renovar', 'checkbox']], ['faixas']);
-const lerRegras = () => [...$('#mkRegras').children].map(tr => ({ itemId: JSON.parse(tr.dataset.item), nome: tr.dataset.nome, ...lerLinha(tr) }));
+$('#simTime').onclick = () => farm.simTime();
+$('#simReforcos').onclick = () => farm.simReforcos();
+$('#simParar').onclick = () => farm.simParar();
+
+// ---------- formulário dos avisos ----------
 const lerAvisos = () => ({
   ligado: $('#avLigado').checked, topico: cfg.avisos.topico, servidor: $('#avServidor').value.trim(),
   shiny: $('#avShiny').checked, colecao: $('#avColecao').checked, mercado: $('#avMercado').checked, contas: $('#avContas').checked,
   itens: $('#avItens').value,
 });
 // preenche os campos a partir da config salva (no começo e depois de salvar: não apaga o que está sendo digitado)
-function montarAuto() {
-  const A = cfg.avisos, M = cfg.mercado;
+function montarAvisos() {
+  const A = cfg.avisos;
   $('#avLigado').checked = A.ligado;
   $('#avTopico').value = A.topico;
   $('#avServidor').value = A.servidor;
   for (const k of ['shiny', 'colecao', 'mercado', 'contas']) $(`#av${k[0].toUpperCase()}${k.slice(1)}`).checked = A[k];
   $('#avItens').value = A.itens.join('\n');
-  $('#mkLigado').checked = M.ligado;
-  $('#mkSimular').checked = M.simular;
-  $('#mkReserva').value = M.reservaGold;
-  $('#mkReservaOrb').value = M.reservaOrb;
-  $('#mkRegras').replaceChildren(...M.regras.map(linhaRegra));
-  $('#pkCompra').replaceChildren(...M.pokemon.comprar.map(linhaCompraPk));
-  $('#pkVenda').replaceChildren(...M.pokemon.vender.map(linhaVendaPk));
-  $('#lnLigado').checked = M.leilao.ligado;
-  $('#lnLance').value = M.leilao.lanceMax;
-  $('#lnNomes').value = M.leilao.nomes.join('\n');
-  pintarAuto();
 }
 $('#avTopico').onfocus = e => e.target.select();
 $('#avCopiar').onclick = () => navigator.clipboard.writeText(cfg.avisos.topico).then(
   () => { $('#avMsg').textContent = 'Tópico copiado.'; }, () => $('#avTopico').select());
 $('#avSalvar').onclick = async () => {
   await salvar({ avisos: lerAvisos() });
-  montarAuto();
+  montarAvisos();
   $('#avMsg').textContent = cfg.avisos.ligado ? 'Salvo. Os avisos estão ligados.' : 'Salvo. Os avisos estão desligados.';
 };
 $('#avTestar').onclick = async () => {
   await salvar({ avisos: lerAvisos() });
-  montarAuto();
+  montarAvisos();
   $('#avMsg').textContent = 'mandando…';
   const r = await farm.testarAvisos();
   $('#avMsg').textContent = r.erro ? `O teste não foi: ${r.erro}` : 'Teste enviado: confira o celular.';
-};
-let catalogo = [];
-$('#mkItem').onfocus = async () => {
-  catalogo = await farm.catalogo();
-  $('#mkCatalogo').replaceChildren(...catalogo.map(i => new Option(i.nome)));
-};
-$('#mkAdd').onclick = () => {
-  const nome = $('#mkItem').value.trim().toLowerCase();
-  const it = catalogo.find(i => i.nome.toLowerCase() === nome);
-  if (!it) {
-    $('#mkMsg').textContent = catalogo.length ? 'Escolha um item da lista.' : 'A lista de itens aparece quando alguma conta estiver conectada.';
-    return;
-  }
-  $('#mkRegras').append(linhaRegra({ itemId: it.id, nome: it.nome, conta: 1, moeda: 'gold', comprar: false, ate: 0, precoMax: 0, comprarAte: 'fixo',
-    vender: false, guardar: 0, piso: 0, venderPor: 'media', ajuste: 0, baixar: false }));
-  $('#mkItem').value = '';
-  $('#mkMsg').textContent = 'Item adicionado. Ajuste os campos e salve o Mercado.';
-};
-$('#pkAddCompra').onclick = () => {
-  $('#pkCompra').append(linhaCompraPk({ especie: '', conta: 1, moeda: 'gold', nivelMin: 0, notaMin: 0, shiny: 'tanto', comprarAte: 'fixo', precoMax: 0,
-    avisar: true, comprar: false, quantos: 1 }));
-  $('#mkMsg').textContent = 'Escreva a espécie como o jogo mostra, ajuste os campos e salve o Mercado.';
-};
-$('#pkAddVenda').onclick = () => {
-  $('#pkVenda').append(linhaVendaPk({ especie: '', conta: 1, moeda: 'gold', nivelMax: 100, notaMax: 5, preco: 0, dias: 1, renovar: false }));
-  $('#mkMsg').textContent = 'Escreva a espécie como o jogo mostra, ajuste os campos e salve o Mercado.';
-};
-$('#mkSalvar').onclick = async () => {
-  const regras = lerRegras(), ligado = $('#mkLigado').checked, simular = $('#mkSimular').checked;
-  if (ligado && !simular && !(cfg.mercado.ligado && !cfg.mercado.simular)
-    && !confirm('A automação vai comprar e vender de verdade com o gold e as gemas das contas. Continuar?')) return;
-  await salvar({ mercado: {
-    ligado, simular, reservaGold: Number($('#mkReserva').value), reservaOrb: Number($('#mkReservaOrb').value), regras,
-    pokemon: { comprar: [...$('#pkCompra').children].map(lerLinha), vender: [...$('#pkVenda').children].map(lerLinha) },
-    leilao: { ligado: $('#lnLigado').checked, lanceMax: Number($('#lnLance').value), nomes: $('#lnNomes').value },
-  } });
-  montarAuto();
-  const cortadas = regras.filter(g => g.comprar).length - cfg.mercado.regras.filter(g => g.comprar).length;
-  $('#mkMsg').textContent = cortadas > 0 ? 'Salvo. Cada item compra por uma conta só: a compra repetida virou só venda.' : 'Salvo.';
-};
-$('#mkLer').onclick = async () => {
-  $('#mkMsg').textContent = 'lendo os preços…';
-  await farm.lerMercado();
-  pintarAuto(await farm.estadoAuto());
-  $('#mkMsg').textContent = auto.mercadoEm ? `Preços lidos às ${new Date(auto.mercadoEm).toLocaleTimeString('pt-BR')}.` : 'Nenhuma conta conectada para ler o Mercado.';
 };
